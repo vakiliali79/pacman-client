@@ -1,0 +1,356 @@
+{
+ "phase": "3.0 baseline freeze",
+ "code_commit": "fb8e173 (code unchanged since 874a616, build 0.2.2-phase2)",
+ "sim_version": 2,
+ "engine": "4.7.2-stable (official)",
+ "arch": "x86_64",
+ "host": "Linux build host (not device data)",
+ "golden": {
+  "file": "tests/determinism/golden/sim_v2.json (read only, unchanged)",
+  "scenarios": 5,
+  "all_match": true,
+  "final": {
+   "classic_scripted": "219802abcb4b1bb9",
+   "ffa2_scripted": "b0937c428e5f8783",
+   "ffa4_mixed": "cbf8edf43b68e918",
+   "ffa8_bots": "e6c60cf2a852e98a",
+   "ffa8_scripted": "2661f8aa24650af5"
+  },
+  "tick_chain": {
+   "classic_scripted": "de7200232ac625c9",
+   "ffa2_scripted": "4f19162e8e740fb1",
+   "ffa4_mixed": "9f0ba83ab3d32918",
+   "ffa8_bots": "7ed1448a81e3f241",
+   "ffa8_scripted": "246f22756aae2107"
+  }
+ },
+ "test_suite": {
+  "command": "godot --headless -s tests/run_tests.gd",
+  "passed": 98,
+  "failed": 0
+ },
+ "fuzz": {
+  "command": "tools/fuzz/run_parallel.py --seeds 1000 --jobs 4",
+  "seeds": 1000,
+  "ticks": 550800,
+  "failures": 0,
+  "events": 65446,
+  "file": "results/phase3/fuzz_1000_seeds.json"
+ },
+ "ui_flow": {
+  "headless": {
+   "checks": 30,
+   "failed": 0,
+   "errors": 0
+  },
+  "xvfb_with_screenshots": {
+   "checks": 31,
+   "failed": 0,
+   "errors": 0,
+   "screenshots_dir": "scratch (not committed; committed references kept unchanged)"
+  }
+ },
+ "small_arena_maze": {
+  "ref": "test:arena_8p",
+  "checksum": "b2226b8df8d8e9ba",
+  "items": 176,
+  "pac_spawns": 8,
+  "size": "21x19"
+ },
+ "level_checksums": {
+  "classic:v1": "21b7445c9eb48466",
+  "classic_maze_b": "d79b26dae62b94bc",
+  "test:arena_8p": "b2226b8df8d8e9ba",
+  "test:arena_small": "5beaf231354aeeb4",
+  "test:open_arena": "a231e9f717de95e3"
+ },
+ "reference_runs": {
+  "classic_4p_normal_bots": {
+   "ticks_run": 5400,
+   "ended": false,
+   "end_reason": 0,
+   "final": "9b06411a08c8400f",
+   "tick_chain": "b087da3856a04308",
+   "checkpoints": {
+    "1800": "d8e003fad2ea9da7",
+    "2700": "894542f578cb8c1f",
+    "3600": "5237c498fd0322a5",
+    "4500": "9d16487e297f99cc",
+    "5400": "9b06411a08c8400f",
+    "900": "d4e103d26cf1f959"
+   },
+   "scores": [
+    136005,
+    9206,
+    128807,
+    142805
+   ],
+   "config": {
+    "difficulty": "Normal",
+    "drivers": "SimpleBot.with_skill (game bots)",
+    "expected_ticks": 5400,
+    "level_ref": "classic:v1",
+    "mode": 0,
+    "pacs": 4,
+    "seed": 3101
+   }
+  },
+  "small_arena_8p_normal_bots": {
+   "ticks_run": 182,
+   "ended": true,
+   "end_reason": 2,
+   "final": "e4e93bb0c8733689",
+   "tick_chain": "b2418a436317c3a4",
+   "checkpoints": {},
+   "scores": [
+    1771,
+    1303,
+    1572,
+    280,
+    140,
+    130,
+    320,
+    230
+   ],
+   "config": {
+    "difficulty": "Normal",
+    "drivers": "SimpleBot.with_skill (game bots)",
+    "expected_ticks": "natural end (maze emptied)",
+    "level_ref": "test:arena_8p",
+    "mode": 1,
+    "pacs": 8,
+    "seed": 3102
+   }
+  },
+  "small_arena_8p_normal_scripted": {
+   "ticks_run": 5400,
+   "ended": false,
+   "end_reason": 0,
+   "final": "212bc3d505dabb89",
+   "tick_chain": "f41284d752cc1096",
+   "checkpoints": {
+    "1800": "0bd9ffa34e20df25",
+    "2700": "a795e27606754d9e",
+    "3600": "5062711b94e8a466",
+    "4500": "e686635d08bc51f2",
+    "5400": "212bc3d505dabb89",
+    "900": "4a0a0f5f5baf9820"
+   },
+   "scores": [
+    30,
+    10,
+    310,
+    30,
+    660,
+    850,
+    530,
+    930
+   ],
+   "config": {
+    "difficulty": "Normal",
+    "drivers": "ScriptedController",
+    "expected_ticks": 5400,
+    "level_ref": "test:arena_8p",
+    "mode": 1,
+    "pacs": 8,
+    "seed": 3102
+   }
+  }
+ },
+ "small_arena_bot_matches": {
+  "easy": {
+   "ticks_run": 166,
+   "game_over": true,
+   "end_reason": 2,
+   "final": "b3b6d878c96691da",
+   "tick_chain": "439d604ad559d9b8",
+   "scores": [
+    260,
+    450,
+    360,
+    60,
+    420,
+    80,
+    180,
+    210
+   ],
+   "placements": [
+    1,
+    4,
+    2,
+    0,
+    7,
+    6,
+    5,
+    3
+   ],
+   "human_rank": 4,
+   "config": {
+    "autopilot": true,
+    "level_ref": "test:arena_8p",
+    "seed": 3200,
+    "setup": "GameSetup.arena(Easy, 7)"
+   }
+  },
+  "hard": {
+   "ticks_run": 179,
+   "game_over": true,
+   "end_reason": 2,
+   "final": "89824fbee1f2f1cd",
+   "tick_chain": "4e7bd2938f1ab9d2",
+   "scores": [
+    620,
+    1425,
+    480,
+    110,
+    100,
+    150,
+    320,
+    340
+   ],
+   "placements": [
+    1,
+    0,
+    2,
+    7,
+    6,
+    5,
+    3,
+    4
+   ],
+   "human_rank": 2,
+   "config": {
+    "autopilot": true,
+    "level_ref": "test:arena_8p",
+    "seed": 3202,
+    "setup": "GameSetup.arena(Hard, 7)"
+   }
+  },
+  "normal": {
+   "ticks_run": 222,
+   "game_over": true,
+   "end_reason": 2,
+   "final": "b745ba79c17623e9",
+   "tick_chain": "60ae28a10e37607b",
+   "scores": [
+    1506,
+    1318,
+    1161,
+    270,
+    370,
+    200,
+    310,
+    200
+   ],
+   "placements": [
+    0,
+    1,
+    2,
+    4,
+    6,
+    3,
+    5,
+    7
+   ],
+   "human_rank": 1,
+   "config": {
+    "autopilot": true,
+    "level_ref": "test:arena_8p",
+    "seed": 3201,
+    "setup": "GameSetup.arena(Normal, 7)"
+   }
+  }
+ },
+ "replay_fixtures": {
+  "all_ok": true,
+  "dir": "res://tests/fixtures/replays",
+  "files": {
+   "classic_normal_3rivals_s3301.parp": {
+    "bytes": 11268,
+    "exists": true,
+    "final_tick": 5400,
+    "level_ref": "classic:v1",
+    "rerecorded_identical": true,
+    "scores": [
+     112873,
+     4290,
+     123695,
+     116483
+    ],
+    "sha256": "0b6e3f9462cc28d081549319b7f0ddba00c1a6dce7eafd4957db4d450aa3f21e",
+    "sim_version": 2,
+    "verify_error": "",
+    "verify_ok": true
+   },
+   "small_arena_normal_1v7_s3302.parp": {
+    "bytes": 1092,
+    "exists": true,
+    "final_tick": 167,
+    "level_ref": "test:arena_8p",
+    "rerecorded_identical": true,
+    "scores": [
+     190,
+     150,
+     170,
+     1500,
+     200,
+     1392,
+     330,
+     170
+    ],
+    "sha256": "38a685f386ff5de7ac58d89cde94e9491a4fca6e11bdfbcceb493bcd3d98cb83",
+    "sim_version": 2,
+    "verify_error": "",
+    "verify_ok": true
+   }
+  }
+ },
+ "reference_screens": {
+  "dir": "results/phase3/reference_screens",
+  "files": {
+   "04_classic_ready.png": {
+    "sha256": "f83397fac260d4979e3afb229b1622f1527b4a401d09af400540eace5418b213",
+    "copied_from": "docs/images/phase2/04_classic_ready.png"
+   },
+   "05_classic_power_up.png": {
+    "sha256": "bf589b15381781aa7924f734330055a405a1c8501d095e6abadcf61b663c7337",
+    "copied_from": "docs/images/phase2/05_classic_power_up.png"
+   },
+   "06_classic_play_intent.png": {
+    "sha256": "4f497ea4abe32bfab4e8dcb1961b52d00854bf2499e5d7af8191330fc38cc614",
+    "copied_from": "docs/images/phase2/06_classic_play_intent.png"
+   },
+   "07_pause_menu.png": {
+    "sha256": "58b7e23082e8df38f4d2cfdbc73bc7d92ae554381480298b156f2404c3714747",
+    "copied_from": "docs/images/phase2/07_pause_menu.png"
+   },
+   "08_level_clear.png": {
+    "sha256": "9e802db22eb5651b9334b3afc5af566def3ce58de24aeaafb5f53a2d9eb2d575",
+    "copied_from": "docs/images/phase2/08_level_clear.png"
+   },
+   "09_level_2_maze_b.png": {
+    "sha256": "dde8029868207abf57ce83b906e3e34a0925c4be6434a79eccfed7a2d6a1cbdc",
+    "copied_from": "docs/images/phase2/09_level_2_maze_b.png"
+   },
+   "10_game_over.png": {
+    "sha256": "24d30b73a1366f68fa6580f9fb841a907472ad3b4a620c03057f53e2d141a328",
+    "copied_from": "docs/images/phase2/10_game_over.png"
+   },
+   "11_arena_1v7_fps_overlay.png": {
+    "sha256": "098598e306cdc8425d936ee0400a10f97d549310c838a8dc63f91043d04f07f1",
+    "copied_from": "docs/images/phase2/11_arena_1v7_fps_overlay.png"
+   },
+   "12_arena_results.png": {
+    "sha256": "486d0fc6215748432ead0578b1243d3146677824862f5e6b51b0d2881b407507",
+    "copied_from": "docs/images/phase2/12_arena_results.png"
+   },
+   "13_landscape_classic_3_rivals.png": {
+    "sha256": "66b682e130d6e2a3b8aa5fea5cab09270ad931cc996496720d33788855a5921d",
+    "copied_from": "docs/images/phase2/13_landscape_classic_3_rivals.png"
+   }
+  },
+  "pixel_reproducible": false,
+  "note": "Two fresh Xvfb runs of the unchanged code differ from each other inside the maze area (up to 0.8 % of pixels portrait, about 4-5 % landscape); menus and settings are identical. Animations and tick interpolation follow wall-clock frame time. The files are kept as visual references, not pixel oracles."
+ },
+ "reproducibility": "tools/phase3/baseline_capture.gd run twice: byte-identical output (results/phase3/baseline_capture.json)"
+}
