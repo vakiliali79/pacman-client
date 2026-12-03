@@ -1,0 +1,76 @@
+# 08 — Development Roadmap
+
+Status: **DRAFT — awaiting approval**
+
+Each phase has a single goal, a deliverable you can run, and exit criteria. Phases are ordered so that **offline gameplay is fun before any online work**, and online work does not block offline polish. Phases marked ∥ can run in parallel with the previous one.
+
+| Phase | Name | Depends on | Size* |
+|-------|------|------------|-------|
+| 0 | Foundations & risk spikes | — | S |
+| 1 | Deterministic core simulation | 0 | M |
+| 2 | Playable offline prototype (render + touch) | 1 | M |
+| 3 | Procedural levels & difficulty curve | 1 (∥ 2) | M |
+| 4 | AI: ghosts tiers, pac bots, offline modes | 1, 3 | M |
+| 5 | Backend foundation (Nakama, DB, auth, profiles) | 0 (∥ 1–4) | M |
+| 6 | Arena Server & online FFA | 4, 5 | L |
+| 7 | Reconnection, resilience, rollback prediction | 6 | M |
+| 8 | Stats, ratings, leaderboards, verified replays, Daily Challenge | 5, 6 | M |
+| 9 | Content & polish (art, audio, UX, modes, accessibility, perf) | 4 (∥ 6–8) | L |
+| 10 | Production deployment, ops, beta & release | 7, 8, 9 | M |
+
+\*S ≈ 1–2 weeks, M ≈ 2–4 weeks, L ≈ 4–8 weeks for one developer; indicative only.
+
+---
+
+### Phase 0 — Foundations & risk spikes
+* Godot project skeleton, pinned engine version, export presets (Android debug, Linux dedicated server), CI running headless tests, Android debug APK built in CI.
+* **Spike A (RISK-2):** integer movement + PCG32; same replay hashed on x86-64 and ARM64 → identical.
+* **Spike B (RISK-1/4):** headless Godot server stepping 32 dummy matches at 30 Hz; measure CPU and RAM.
+* **Spike C (RISK-3):** two phones over ENet via a VPS with link conditioner; feel test of turn buffering + prediction.
+* Backend repo skeleton: docker-compose with Postgres + Nakama + hello-world Go RPC.
+* **Exit:** spikes documented with numbers; AD-1…AD-9 confirmed or revised.
+
+### Phase 1 — Deterministic core simulation
+* `core/`: grid, actors, movement with cornering/turn buffer, pellets, power orbs, collisions (incl. crossing), scoring, lives, Classic mode rules, events, snapshot/restore, state hash, replay record/playback.
+* Hand-authored test mazes (original).
+* **Exit:** ≥ 90 % line coverage of `core/`; golden replay hashes stable across platforms; 10 000 ticks/s headless.
+
+### Phase 2 — Playable offline prototype
+* `session/LocalSession`, maze renderer, pellet MultiMesh, actor views with interpolation, HUD, swipe + D-pad, pause, basic menus, simple ghost AI (tier 0).
+* **Exit:** Classic playable on an Android device at 60 FPS with hand-made mazes; input-to-intent ≤ 1 frame; internal playtest sign-off on controls feel.
+
+### Phase 3 — Procedural levels & difficulty
+* Full generator pipeline, validators, retries, fallback library, difficulty curve, variants (at least DARK), maze viewer tool, seed-sweep CI job.
+* **Exit:** 50 000-seed sweep per band passes; p99 generation ≤ 30 ms on target phone; golden checksums in place; Classic Endless runs indefinitely.
+
+### Phase 4 — AI & offline modes
+* Ghost personalities, tiers 1–2, coordinator, multiplayer target selection; pac bots with profiles; Arena FFA mode; Skirmish (1 + 1–7 bots).
+* Play-through statistical CI for generator bands.
+* **Exit:** tournament harness shows profile ordering; Skirmish with 7 bots holds 60 FPS and ≤ 1 ms tick on target phone.
+
+### Phase 5 — Backend foundation ∥
+* Nakama + PostgreSQL via compose; Go module; `arena` schema migrations; device auth + Google linking; profile RPCs; remote config & min version; client `online/` services; settings for server selection (dev/prod).
+* **Exit:** client signs in, edits profile, survives token refresh; Go unit tests + migration up/down test in CI.
+
+### Phase 6 — Arena Server & online FFA
+* `server/` entry point, match host, ticket verification, protocol codec, snapshots/events, prediction & interpolation, fleet heartbeat & allocation, matchmaker hook, casual queue with bot backfill, result reporting & idempotent ingestion, match history.
+* **Exit:** 8 real/simulated clients complete matches on a VPS at 150 ms RTT / 2 % loss with acceptable feel; load test 200 concurrent bot-clients; no client-submitted result path exists.
+
+### Phase 7 — Reconnection & resilience
+* Grace window, absent-avatar policies, active-match lookup, rejoin with keyframe, server crash → abort path, result spooling; optional full rollback prediction behind a flag.
+* **Exit:** automated chaos tests (kill client, switch network, kill Nakama, kill Arena Server) all end in the documented state.
+
+### Phase 8 — Progression & competitive
+* Stats aggregation, XP/levels, OpenSkill ratings, seasons, ranked queue, authoritative leaderboards, replay upload + server verification, Daily Challenge, achievements.
+* **Exit:** tampered replays rejected in tests; leaderboard writes only from server paths (verified by test with client credentials).
+
+### Phase 9 — Content & polish ∥
+* Original art & audio, themes, juice, tutorial, Team Arena and Last Pac Standing, private rooms, accessibility options, localisation pipeline, performance pass on low-end devices, battery mode.
+* **Exit:** device matrix (low/mid/high) meets budgets; public title & IP review done (RISK-8).
+
+### Phase 10 — Production & release
+* Production VPS hardening, TLS, backups + restore drill, monitoring/alerts, deploy scripts, Play Console (internal → closed → open testing), privacy policy, crash reporting.
+* **Exit:** closed beta with real players for 2 weeks without data loss or P1 incidents → production release.
+
+## Post-launch candidates
+WebSocket fallback transport, parties & friends, Ghost Rush mode, regional servers, spectate/replay viewer, cosmetics store.
