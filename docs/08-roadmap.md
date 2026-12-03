@@ -1,6 +1,6 @@
 # 08 — Development Roadmap
 
-Status: **Phase 0 complete (`phase0-report.md`); Phase 1 complete and approved (real-device run passed on a Xiaomi 2312DRA50G, `phase1-report.md`); Phase 2 implemented, real-phone frame-rate run pending (`phase2-report.md`).**
+Status: **Phase 0 complete (`phase0-report.md`); Phase 1 complete and approved (real-device run passed on a Xiaomi 2312DRA50G, `phase1-report.md`); Phase 2 complete (60 FPS on the Xiaomi, stabilisation pass in build 0.2.2, `phase2-report.md`). Phase 3 re-scoped to Arena `large_timed` (approved direction 2026-12-03); design in `phase3-design.md`, waiting for approval before implementation.**
 
 Each phase has a single goal, a deliverable you can run, and exit criteria. Phases are ordered so that **offline gameplay is fun before any online work**, and online work does not block offline polish. Phases marked ∥ can run in parallel with the previous one.
 
@@ -9,7 +9,8 @@ Each phase has a single goal, a deliverable you can run, and exit criteria. Phas
 | 0 | Foundations & risk spikes | — | S |
 | 1 | Deterministic core simulation | 0 | M |
 | 2 | Playable offline prototype (render + touch) | 1 | M |
-| 3 | Procedural levels & difficulty curve | 1 (∥ 2) | M |
+| 3 | Arena `large_timed` (180 s, large map, score ranking): see `phase3-design.md` | 2 | M |
+| 3b | Procedural levels & difficulty curve (was Phase 3) | 1 (∥ 2) | M |
 | 4 | AI: ghosts tiers, pac bots, offline modes | 1, 3 | M |
 | 5 | Backend foundation (Nakama, DB, auth, profiles) | 0 (∥ 1–4) | M |
 | 6 | Arena Server & online FFA | 4, 5 | L |
@@ -42,7 +43,11 @@ Each phase has a single goal, a deliverable you can run, and exit criteria. Phas
 * Planned: `session/LocalSession`, maze renderer, pellet MultiMesh, actor views with interpolation, HUD, swipe + D-pad, pause, basic menus, simple ghost AI (tier 0).
 * **Exit:** Classic playable on an Android device at 60 FPS with hand-made mazes; input-to-intent ≤ 1 frame; internal playtest sign-off on controls feel.
 
-### Phase 3 — Procedural levels & difficulty
+### Phase 3 — Arena `large_timed` (design: `phase3-design.md`, not started)
+* New mode id 2: exactly 180 s, no early end on an empty maze, ranking by score then items collected, dedicated 29 × 37 Arena map for up to 8 players, timer + live leaderboard + results UI; Classic and the Phase 2 Arena unchanged; existing golden hashes unchanged.
+* **Exit:** acceptance criteria of `phase3-design.md` §5 met, including the device run.
+
+### Phase 3b — Procedural levels & difficulty (was Phase 3; moved after the Arena re-scope)
 * Full generator pipeline, validators, retries, fallback library, difficulty curve, variants (at least DARK), maze viewer tool, seed-sweep CI job.
 * **Exit:** 50 000-seed sweep per band passes; p99 generation ≤ 30 ms on target phone; golden checksums in place; Classic Endless runs indefinitely.
 
