@@ -1,6 +1,6 @@
 # 07 — AI Architecture
 
-Status: **DRAFT — awaiting approval**
+Status: **Approved (review of 2026-12)**
 
 ## 1. Principles
 

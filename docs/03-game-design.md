@@ -1,6 +1,6 @@
 # 03 — Game Design Document (GDD)
 
-Status: **DRAFT — awaiting approval**  ·  Working title: **Pacman Arena** (codename; see RISK-8 — the public title, hero and enemy designs must be original)
+Status: **Approved (review of 2026-12)**  ·  Working title: **Pacman Arena** (codename; see RISK-8 — the public title, hero and enemy designs must be original)
 
 ## 1. Vision
 

@@ -1,13 +1,13 @@
 # 06 — Procedural Level Generation
 
-Status: **DRAFT — awaiting approval**
+Status: **Revised after architecture review (change C)** — dead ends and tactical traps are allowed within measured limits.
 
 ## 1. Goals
 
 1. **Unlimited:** level `n` of a run is a pure function `generate(spec(run_seed, n))`.
 2. **Deterministic:** same `(GEN_VERSION, LevelSpec)` ⇒ byte-identical `LevelData` on every platform.
 3. **Always valid:** every level returned has passed the validator suite; generation always terminates.
-4. **Recognisable genre feel:** one-tile-wide corridors, no open 2×2 areas, many loops, no dead ends, central ghost house, wrap tunnels.
+4. **Recognisable genre feel:** one-tile-wide corridors, few open areas, mostly looping corridors, central ghost house, wrap tunnels — with **intentional dead ends, pockets and choke points** as tactical features.
 5. **Fair in multiplayer:** symmetric or measured-balanced spawn advantage.
 6. **Fast:** ≤ 30 ms on a mid-range phone (one level, including validation and retries on average).
 
@@ -19,7 +19,8 @@ LevelSpec {
   width, height: int            # tiles, odd widths preferred; scaled by players & level band
   symmetry: MIRROR_X | ROT_2 | ROT_4 | NONE_BALANCED
   player_count: 1..8, ghost_count: int
-  loop_density_min: int (‰), max_corridor_len: int, block_size_min/max: int
+  min_loops_per_junction_pct: int, max_corridor_len: int, block_size_min/max: int
+  max_pocket_depth: int, max_pocket_ratio_pct: int, max_chokepoints: int, max_open_areas: int
   tunnel_pairs: 0..3, power_orbs: int, pellet_exclusion: [rects]
   variant: NONE | DARK | RUSH | FRAGILE
 }
@@ -75,30 +76,35 @@ Mirror / rotate the fundamental region into the full grid. `NONE_BALANCED` (for 
 Open `tunnel_pairs` wrap corridors on opposite edges at rows/columns where both sides have corridor dead-ends adjacent to the border; mark tiles `TUNNEL` (ghost slowdown).
 
 ### Stage 6 — Repair
-Deterministic local fixes, repeated until stable (bounded):
-* **Dead ends** (path tile with degree 1): open the wall tile that connects it to the nearest other corridor without creating a 2×2 open area; if impossible, fill the dead-end corridor back to the junction.
-* **Open 2×2 areas:** place a 1-tile wall at the cell whose removal keeps connectivity.
+Deterministic local fixes, repeated until stable (bounded). Repairs no longer remove *every* dead end; they only enforce the budgets below.
+* **Pockets too deep** (a dead-end branch longer than `max_pocket_depth`): open the wall that shortens it most, or fill its tip back.
+* **Too many pocket tiles** (above `max_pocket_ratio`): open connectors in the deepest pockets first until within budget.
+* **Open 2×2 areas** beyond `max_open_areas`: place a 1-tile wall where it keeps connectivity.
 * **Over-long corridors:** cut a connector through the adjacent wall block at the midpoint.
 Repairs are applied symmetrically when symmetry ≠ NONE.
 
 ### Stage 7 — Validation
-All validators are integer graph algorithms over ≤ ~2 000 tiles.
 
-| ID | Validator | Rule | Algorithm |
-|----|-----------|------|-----------|
-| V1 | Connectivity | Exactly one walkable component (tunnels count as edges) | flood fill O(N) |
-| V2 | No dead ends | every walkable tile has degree ≥ 2 | O(N) |
-| V3 | No open areas | no 2×2 all-walkable block | O(N) |
-| V4 | Bridgeless | the tile graph has **no bridges** ⇒ every corridor is on a cycle, so one ghost can never seal you in a branch | Tarjan bridges O(N+E) |
-| V5 | Loop density | cyclomatic number `E − V + 1` of the junction graph ≥ `loop_density_min` × junctions | junction graph |
-| V6 | Corridor length | longest junction-to-junction corridor ≤ `max_corridor_len` | junction graph |
-| V7 | Ghost house | exit reachable; every pac spawn ≥ `min_spawn_house_dist` (BFS) | BFS |
-| V8 | Spawn fairness (multiplayer) | for each spawn, compute BFS-distance-weighted pellet value, distance to nearest power orb, distance to house; max/min ratio ≤ 1.10 (symmetric layouts pass exactly) | multi-source BFS per spawn |
-| V9 | Power orb spread | pairwise BFS distance ≥ D; at least one per quadrant (≥ 4 orbs) | BFS |
-| V10 | Pellet count | within `[min, max]` for the size band | count |
-| V11 | Escape options | from every junction, ≥ 2 distinct next junctions (implied by V2/V4, asserted for safety) | junction graph |
+Definitions used below (all integer graph algorithms over ≤ ~2 000 tiles, O(N+E)):
+* **Core** = the largest 2-edge-connected component of the walkable tile graph (tiles that lie on at least one cycle; computed with Tarjan's bridge algorithm). Movement inside the core always has an alternative route.
+* **Pocket tile** = walkable tile outside the core (dead-end branches and the corridors hanging off them). **Pocket depth** = BFS distance from the tile to the core.
+* **Choke point** = a bridge edge whose removal splits off a component containing ≥ `choke_min_size` tiles (two areas linked by a single corridor).
 
-"**Solvable**" therefore means: every pellet is reachable (V1), the player can never be trapped by geometry alone (V2, V4, V11), and the maze offers enough route choice (V5, V6) for ghosts with the configured speed advantage to be evadable. Ghost-speed balance is ensured statistically (§6), not per level.
+| ID | Rule (✱ = hard requirement from the review) | Default (tunable per band) |
+|----|------|------|
+| V1 ✱ | **Essential objectives reachable:** one walkable component (tunnels included); every pellet, power orb, bonus spawn, ghost-house exit and pac spawn reachable from every pac spawn. | — |
+| V2 ✱ | **No permanent traps:** (a) no walkable region without an exit (implied by V1); (b) every pocket has depth ≤ `max_pocket_depth`, so a cornered player is caught by *play*, never sealed in by *geometry*; (c) every dynamic map element (gates, *Fragile* variant seals, future doors) is validated in **every reachable open/closed configuration**: V1 must hold in all of them, i.e. no state can disconnect a player from the core. | depth ≤ 4 (L1) … ≤ 6 (cap) |
+| V3 ✱ | **Spawn safety & fairness:** no pac spawn in a pocket; spawn ≥ `min_spawn_house_dist` from the ghost house; for multiplayer, per spawn: distance-weighted pellet value, distance to nearest power orb, distance to house, and *number of pocket tiles within radius R*; max/min ratio ≤ 1.10 (symmetric layouts pass exactly). | ratio ≤ 1.10 |
+| V4 ✱ | **Minimum playability:** core contains ≥ `min_core_ratio` of walkable tiles; cyclomatic number of the junction graph ≥ `min_loops`; longest corridor ≤ `max_corridor_len`; junctions ≥ `min_junctions`; open 2×2 areas ≤ `max_open_areas`. | core ≥ 80 % (L1) … ≥ 70 %; loops ≥ 0.30 × junctions |
+| V5 | **Trap budget:** pocket tiles ≤ `max_pocket_ratio` of walkable tiles; choke points ≤ `max_chokepoints`. Dead ends are *features*, so the budget is a range, not zero. | pockets 0–12 %; chokes ≤ 2 |
+| V6 ✱ | **Essential items collectable through valid play:** every power orb has ≥ 2 distinct approach routes from the core *or* sits in a pocket of depth ≤ 2 (a deliberate "bait" orb, max 1 per maze); bonus-item spawn is in the core; no pellet is reachable only through a tile that is solid in some dynamic configuration for the whole level. | bait orbs ≤ 1 |
+| V7 | Ghost house exit reachable by ghosts; ghosts can reach every core tile. | — |
+| V8 | Power orb spread: pairwise BFS distance ≥ D; ≥ 1 per quadrant (when ≥ 4 orbs). | — |
+| V9 | Pellet count within `[min, max]` for the size band. | — |
+
+"**Solvable**" therefore means: every objective is reachable (V1), the player can never be sealed in by geometry or by any dynamic map state (V2), essential items can be collected and escaped from (V6), and the map has enough route choice to be playable (V4). Whether the *ghost pressure* makes a level fair is checked statistically (§6), not per level, because it depends on AI and speeds.
+
+Tactical traps that are explicitly allowed: short dead-end pockets (incl. ones holding pellets), one "bait" power orb in a shallow pocket, single-corridor choke points between areas, and tunnels. Traps that are rejected: pockets deeper than the band limit, pockets at spawns, any configuration that disconnects the map, and items that can only be reached by a route that a dynamic element can close.
 
 ### Stage 8 — Placement and graph
 * Pellets on every `PATH`/`TUNNEL` tile except ghost house, gate, spawn tiles and exclusion rects.
@@ -122,7 +128,9 @@ Deterministic function of `level_index` (Classic) or queue band (multiplayer). E
 | Frightened (s) | 7 | 5 | 3 | 1.5 | 1 |
 | AI tier (see AI doc) | 0 | 1 | 1 | 2 | 2 |
 | Block size range | 2–5 | 1–5 | 1–4 | 1–3 | 1–3 |
-| Loop density min (‰) | 450 | 400 | 350 | 300 | 300 |
+| Min core ratio (%) | 80 | 78 | 75 | 72 | 70 |
+| Max pocket depth | 4 | 4 | 5 | 6 | 6 |
+| Pocket tiles (%) | 0–6 | 0–8 | 0–10 | 0–12 | 0–12 |
 | Max corridor length | 10 | 12 | 13 | 14 | 14 |
 | Power orbs | 4 | 4 | 4 | 4 | 4 |
 
@@ -142,6 +150,7 @@ Multiplayer grid scaling: `area ≈ classic_area × (0.6 + 0.15 × players)`, ro
 ## 6. Offline quality assurance (CI / nightly)
 
 * **Seed sweep:** 50 000 seeds per band → validator pass rate, attempts histogram, generation time p50/p99 (headless Godot on CI).
+* **Trap-quality metrics:** pocket ratio, deepest pocket, choke points, bait orbs per band — tracked so tactical features stay within design intent.
 * **Play-through simulation:** for 2 000 seeds per band, run the reference Pac bot (expert profile) against the band's ghost configuration headless at max speed; record clear rate, deaths, time. Acceptance per band: clear rate within target window (e.g. L1 ≥ 95 %, L20 40–70 %). Outlier seeds are saved as regression fixtures.
 * **Metric dashboard** (CSV → simple HTML report): loopiness, corridor length distribution, dead-end repairs per level, fairness ratios.
 * **Visual inspector** (`tools/maze_viewer`) to page through seeds.

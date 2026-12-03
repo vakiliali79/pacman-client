@@ -1,6 +1,6 @@
 # 02 — Project Directory Structure
 
-Status: **DRAFT — awaiting approval**
+Status: **Approved (review of 2026-12)**
 
 Two repositories (AD-9):
 

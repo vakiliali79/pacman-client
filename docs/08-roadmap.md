@@ -1,6 +1,6 @@
 # 08 — Development Roadmap
 
-Status: **DRAFT — awaiting approval**
+Status: **Phase 0 complete (see `phase0-report.md`); Phase 1 awaiting approval.**
 
 Each phase has a single goal, a deliverable you can run, and exit criteria. Phases are ordered so that **offline gameplay is fun before any online work**, and online work does not block offline polish. Phases marked ∥ can run in parallel with the previous one.
 
@@ -22,18 +22,20 @@ Each phase has a single goal, a deliverable you can run, and exit criteria. Phas
 
 ---
 
-### Phase 0 — Foundations & risk spikes
+### Phase 0 — Foundations & risk spikes ✅ (done 2026-12-03)
 * Godot project skeleton, pinned engine version, export presets (Android debug, Linux dedicated server), CI running headless tests, Android debug APK built in CI.
-* **Spike A (RISK-2):** integer movement + PCG32; same replay hashed on x86-64 and ARM64 → identical.
+* **Spike A (RISK-2):** integer movement + PRNG (implemented as xoshiro128**); same replay hashed on x86-64 and ARM64 → identical.
 * **Spike B (RISK-1/4):** headless Godot server stepping 32 dummy matches at 30 Hz; measure CPU and RAM.
 * **Spike C (RISK-3):** two phones over ENet via a VPS with link conditioner; feel test of turn buffering + prediction.
 * Backend repo skeleton: docker-compose with Postgres + Nakama + hello-world Go RPC.
-* **Exit:** spikes documented with numbers; AD-1…AD-9 confirmed or revised.
+* Also done (review changes A–E): orchestration prototype with Nakama + Go plugin; transport comparison (Nakama socket / ENet / custom UDP, + DTLS); revised maze validation; cross-platform determinism suite; measured server resources.
+* **Exit:** spikes documented with numbers; AD-1…AD-9 confirmed or revised. → `phase0-report.md`.
 
 ### Phase 1 — Deterministic core simulation
 * `core/`: grid, actors, movement with cornering/turn buffer, pellets, power orbs, collisions (incl. crossing), scoring, lives, Classic mode rules, events, snapshot/restore, state hash, replay record/playback.
 * Hand-authored test mazes (original).
-* **Exit:** ≥ 90 % line coverage of `core/`; golden replay hashes stable across platforms; 10 000 ticks/s headless.
+* Exact task list: `phase0-report.md` §9.
+* **Exit:** every rule has a test (GDScript has no line-coverage tool, so this replaces the coverage target); golden hashes identical on x86_64, ARM64 **and a real Android device**; invariant fuzzer clean for 10 000 seeds; replay round-trip + tamper tests; on-device sim benchmark within budget.
 
 ### Phase 2 — Playable offline prototype
 * `session/LocalSession`, maze renderer, pellet MultiMesh, actor views with interpolation, HUD, swipe + D-pad, pause, basic menus, simple ghost AI (tier 0).
@@ -54,7 +56,7 @@ Each phase has a single goal, a deliverable you can run, and exit criteria. Phas
 
 ### Phase 6 — Arena Server & online FFA
 * `server/` entry point, match host, ticket verification, protocol codec, snapshots/events, prediction & interpolation, fleet heartbeat & allocation, matchmaker hook, casual queue with bot backfill, result reporting & idempotent ingestion, match history.
-* **Exit:** 8 real/simulated clients complete matches on a VPS at 150 ms RTT / 2 % loss with acceptable feel; load test 200 concurrent bot-clients; no client-submitted result path exists.
+* **Exit:** 8 real clients on real mobile networks complete matches with acceptable feel; load test on the target VPS type with a **separate load-generator machine** determines matches/process and processes/vCPU; DB-backed fleet registry; DTLS on; no client-submitted result path exists.
 
 ### Phase 7 — Reconnection & resilience
 * Grace window, absent-avatar policies, active-match lookup, rejoin with keyframe, server crash → abort path, result spooling; optional full rollback prediction behind a flag.

@@ -1,6 +1,6 @@
 # 00 — Requirements Analysis & Technical Risks
 
-Status: **DRAFT — awaiting approval**  ·  Project codename: **Pacman Arena**
+Status: **Approved with changes (A–E); Phase 0 complete — see `phase0-report.md`**  ·  Project codename: **Pacman Arena**
 
 This document comes first on purpose: the architecture in the other documents is shaped by the risks identified here.
 
@@ -50,12 +50,12 @@ Pac-style movement is all about turning exactly at junctions. 80–200 ms mobile
 ### RISK-4 (M) — Headless Godot server cost and density
 One OS process per match wastes RAM (~60–120 MB each).
 
-**Mitigation:** one Arena Server process hosts **many matches** (sim objects are plain `RefCounted`, no scene tree per match). Target: ≥ 32 concurrent 8-player matches per vCPU at 30 Hz. Measured in the Phase 0 spike; if missed, reduce tick rate to 20 Hz or optimise hot paths with typed arrays before considering GDExtension.
+**Mitigation:** one Arena Server process hosts **many matches** (sim objects are plain `RefCounted`, no scene tree per match). **Phase 0 measured:** ~0.7 % of a core and ~49 KB per 8-player match; 101 MB RSS per process; 32 matches (256 players) per process verified healthy. Capacity above 32 matches/process is unproven until tested with a separate load generator (Phase 6).
 
 ### RISK-5 (M) — Procedural mazes that are unfair, boring or unwinnable
 Random mazes easily produce dead ends, ghost traps, long corridors, unfair multiplayer spawns.
 
-**Mitigation:** constructive generator with strong structural constraints + a validator suite (connectivity, no dead ends, bridgeless graph, loop density, max corridor length, spawn fairness, power-pellet spread) + bounded retries + curated fallback mazes. Offline (CI) statistical validation by bot play-throughs across thousands of seeds per difficulty band. See `06-level-generation.md`. Retired in Phase 3.
+**Mitigation:** constructive generator with strong structural constraints + a validator suite (reachability of all objectives, no permanent traps incl. every dynamic map state, bounded dead-end pockets and choke points, minimum loop/core ratio, spawn fairness, power-orb spread) + bounded retries + curated fallback mazes. Offline (CI) statistical validation by bot play-throughs across thousands of seeds per difficulty band. See `06-level-generation.md`. Retired in Phase 3.
 
 ### RISK-6 (M) — Generator/simulation version drift
 A client on an older build generates a different maze from the same seed.
@@ -104,9 +104,9 @@ Ten deliverables, three runtimes, eight game modes.
 | AD-1 | Where the authoritative simulation runs | Headless Godot Arena Server sharing `core/` with the client; Nakama for meta-services. |
 | AD-2 | Simulation numeric model | Integer fixed-point grid, 30 Hz fixed tick. |
 | AD-3 | Online maze transfer | Server sends full maze data, not just the seed. |
-| AD-4 | Gameplay transport | ENet (UDP) via `SceneMultiplayer.send_bytes` with a custom binary protocol (no RPC/Synchronizer nodes in the core path). |
+| AD-4 | Gameplay transport | **Revised after the Phase 0 comparison:** ENet via low-level `ENetConnection`, DTLS in production; binary protocol (`NetMsg`), no RPC/Synchronizer nodes. Nakama socket for meta traffic only. *Awaiting confirmation.* |
 | AD-5 | Persistent store | Nakama's PostgreSQL database; our own tables in a separate `arena` schema with our own migrations. |
 | AD-6 | Rating system | OpenSkill (Plackett-Luce), suitable for 2–8 player free-for-all and teams. |
-| AD-7 | Dependencies | Client: official Nakama Godot SDK only. Dev-only: GUT test framework (excluded from exports). Backend: Nakama, PostgreSQL, Caddy. Nothing else. |
+| AD-7 | Dependencies | Client: official Nakama Godot SDK only (from Phase 5). Tests: in-house runner (no GUT). Backend: Nakama, PostgreSQL, Caddy. Nothing else. |
 | AD-8 | Public name | Codename now; original title before release (RISK-8). |
 | AD-9 | Repo layout | `pacman-client` holds the Godot project **including** the Arena Server entry point (shared core); `pacman-backend` holds the Nakama Go module, SQL migrations and deployment. |

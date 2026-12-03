@@ -1,6 +1,6 @@
 # 01 — Software Architecture Document (SAD)
 
-Status: **DRAFT — awaiting approval**
+Status: **Approved with changes; updated after Phase 0** (measured values: `phase0-report.md`).
 
 ## 1. Goals and quality attributes
 
@@ -10,7 +10,7 @@ Status: **DRAFT — awaiting approval**
 | Determinism | Same `(SIM_VERSION, initial state, input stream)` ⇒ same state hash on every tick, on ARM64 and x86-64. |
 | Authority | Online: server is the only source of truth for state, scores and results. |
 | Modularity | Simulation, rendering, input, networking, AI and level generation are separate modules with one-way dependencies. |
-| Performance | Sim tick ≤ 1 ms (8 pacs + 8 ghosts) on a mid-range 2022 Android phone; 60 FPS rendering; server ≥ 32 matches/vCPU. |
+| Performance | *Targets:* sim tick ≤ 1 ms (8 pacs + 8 ghosts) on a mid-range phone (unmeasured until Phase 1); 60 FPS rendering. *Measured (Phase 0, server, x86_64 2.1 GHz):* 0.19 ms per 8-player match-tick, ~0.7 % of a core per match incl. ENet; 32 matches/process verified. No higher capacity is claimed until measured. |
 | Testability | The whole game can be simulated headless (no scene tree, no rendering) at thousands of ticks per second. |
 
 ## 2. System context
@@ -104,7 +104,7 @@ Simulation (RefCounted)
 
 ### 4.2 Fixed tick
 
-* `SIM_HZ = 30`. The driver (`session/`) accumulates real time and calls `step()` 0..N times per rendered frame (bounded catch-up). Rendering interpolates between the previous and current state using the leftover fraction.
+* `Simulation.HZ = 30`. The driver (`session/`) accumulates real time and calls `step()` 0..N times per rendered frame (bounded catch-up). Rendering interpolates between the previous and current state using the leftover fraction.
 * Tick order (fixed, documented, tested):
   1. Apply inputs (sorted by slot) → update each pac's *buffered intent*.
   2. Mode pre-tick hook (timers, phase changes, spawns).
@@ -117,7 +117,7 @@ Simulation (RefCounted)
 
 ### 4.3 Fixed-point movement
 
-* Grid tiles are integers; actor position = `(tile_x, tile_y, offset)` along the current axis, `offset ∈ [-512, 511]` with `TILE = 1024` units.
+* Grid tiles are integers; actor position = last tile centre `(tx, ty)` + progress `prog ∈ [0, 1024)` towards the next tile in `dir` (`TILE = 1024` units). Implemented in `core/sim/movement.gd`.
 * Speeds are units/tick (e.g. pac base speed `330` ≈ 9.7 tiles/s at 30 Hz). Per-level speed modifiers are integer percentages applied with integer division (rounding defined).
 * Turning: an intent persists in a buffer for `TURN_BUFFER_TICKS` (default 9 ≈ 300 ms). A turn executes when the actor is within `CORNER_WINDOW` units of a tile centre where the target direction is open. Reversal is always immediate.
 
@@ -143,7 +143,7 @@ The sim returns a list of small immutable `SimEvent`s per tick (`PelletEaten`, `
 
 ### 4.6 Snapshot / restore / hash
 
-`SimState.serialize() -> PackedByteArray`, `SimState.deserialize()`, `SimState.clone()`, `SimState.hash64()` (FNV-1a over the serialized bytes). Used for: reconnection, client rollback prediction, replay checkpoints, desync detection, tests.
+`SimState.serialize() -> PackedByteArray`, `SimState.deserialize()`, `SimState.clone()`, `SimState.hash_hex()` (SHA-256 over the canonical little-endian serialization, first 64 bits; native and platform-independent). PRNG: xoshiro128** (`DetRng`), chosen because every operation stays inside GDScript's int64 without overflow. Used for: reconnection, client rollback prediction, replay checkpoints, desync detection, tests.
 
 ### 4.7 Replays
 
@@ -175,7 +175,7 @@ The sim returns a list of small immutable `SimEvent`s per tick (`PelletEaten`, `
 
 Full detail in `05-multiplayer-architecture.md`.
 * Meta-game (auth, matchmaking, leaderboards, profiles) → Nakama over HTTPS/WSS.
-* Gameplay → ENet UDP to the Arena Server; custom binary protocol over `SceneMultiplayer.send_bytes` (channel 0 reliable ordered: control & events; channel 1 unreliable: inputs & snapshots).
+* Gameplay → ENet (low-level `ENetConnection`, DTLS in production) to the Arena Server; binary protocol `NetMsg` (channel 0 reliable ordered: control & events; channel 1 unreliable: inputs & snapshots). Chosen after the Phase 0 comparison (doc 05 §4).
 * Admission by **signed match ticket** issued by Nakama (HMAC-SHA256, verified locally by the Arena Server).
 * Results reported server→Nakama over the private network; clients never submit results.
 
