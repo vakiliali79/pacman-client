@@ -1,6 +1,6 @@
 # 08 — Development Roadmap
 
-Status: **Phase 0 complete (`phase0-report.md`); Phase 1 complete and approved (real-device run passed on a Xiaomi 2312DRA50G, `phase1-report.md`); Phase 2 complete (60 FPS on the Xiaomi, stabilisation pass in build 0.2.2, `phase2-report.md`). Phase 3 re-scoped to Arena `large_timed` (approved direction 2026-12-03); design in `phase3-design.md`, waiting for approval before implementation.**
+Status: **Phase 0 complete (`phase0-report.md`); Phase 1 complete and approved (real-device run passed on a Xiaomi 2312DRA50G, `phase1-report.md`); Phase 2 complete (60 FPS on the Xiaomi, stabilisation pass in build 0.2.2, `phase2-report.md`). Phase 3 re-scoped to Arena `large_timed` (approved direction 2026-12-03); design in `phase3-design.md` **approved** (revision 3, commit `afbc343`); implementation not started, waiting for a separate authorization. Next subphase: 3.0 baseline freeze.**
 
 Each phase has a single goal, a deliverable you can run, and exit criteria. Phases are ordered so that **offline gameplay is fun before any online work**, and online work does not block offline polish. Phases marked ∥ can run in parallel with the previous one.
 
@@ -43,7 +43,7 @@ Each phase has a single goal, a deliverable you can run, and exit criteria. Phas
 * Planned: `session/LocalSession`, maze renderer, pellet MultiMesh, actor views with interpolation, HUD, swipe + D-pad, pause, basic menus, simple ghost AI (tier 0).
 * **Exit:** Classic playable on an Android device at 60 FPS with hand-made mazes; input-to-intent ≤ 1 frame; internal playtest sign-off on controls feel.
 
-### Phase 3 — Arena `large_timed` (design: `phase3-design.md`, not started)
+### Phase 3 — Arena `large_timed` (design approved: `phase3-design.md` rev. 3, `afbc343`; implementation not started)
 * New mode id 2 (Large Arena): exactly 180 s, no early end on an empty maze, ranking by score then items collected (exact ties share a rank), dedicated 29 × 37 map for up to 8 players, drawn at Classic's tile scale and never shrunk to fit (27 × 33 fallback if readability fails); smooth camera follow clamped to the map, and an informational minimap, wherever the map exceeds the screen (Large Arena only, presentation-side, no effect on the simulation); timer + live leaderboard + results UI. Item respawn designed as a future extension, off and not implemented. `SIM_VERSION` 3, with the `SIM_VERSION` 2 golden hashes and replays still valid. Classic and the Small Arena keep their Phase 2.2 behaviour exactly (fixed camera, no minimap).
 * **Exit:** acceptance criteria of `phase3-design.md` §5 met, including the device run.
 

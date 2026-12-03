@@ -1,6 +1,6 @@
 # Phase 3 design: Arena "large_timed"
 
-Status: **design only, revision 3: final decisions plus camera follow and minimap; waiting for approval to implement.** No gameplay, simulation, camera, minimap, test, APK or backend change has been made for Phase 3.
+Status: **APPROVED (2026-12-03): revision 3 as committed in `afbc343d93acbc6575a819d1a815d6464b6866a0`. Implementation not started; it needs a separate explicit authorization.** No gameplay, simulation, camera, minimap, test, APK or backend change has been made for Phase 3. The decisions below are frozen; any change to them needs a new approval.
 Date: 2026-12-03. Baseline: branch `ccr-164bdcad-2r3scs`, client `874a616` (code) / `9b4bb8a` (design rev. 2), backend `c636058`, build 0.2.2-phase2, `SIM_VERSION` 2.
 
 ## 0. Decisions
