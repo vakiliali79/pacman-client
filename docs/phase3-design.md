@@ -1,53 +1,27 @@
 # Phase 3 design: Arena "large_timed"
 
-Status: **design only, waiting for approval.** No code, simulation or APK change has been made for Phase 3.
-Date: 2026-12-03. Baseline: branch `ccr-164bdcad-2r3scs`, client `874a616`, backend `c636058`, build 0.2.2-phase2, `SIM_VERSION` 2.
+Status: **design only, revision 2: final design decisions included; waiting for approval to implement.** No gameplay, simulation, test, APK or backend change has been made for Phase 3.
+Date: 2026-12-03. Baseline: branch `ccr-164bdcad-2r3scs`, client `874a616` (code) / `96a894e` (design rev. 1), backend `c636058`, build 0.2.2-phase2, `SIM_VERSION` 2.
 
-Approved direction (from the user):
+## 0. Decisions
 
-| Item | Value |
-|---|---|
-| Mode | `large_timed` |
-| Length | exactly 180 s |
-| Map | a dedicated, larger Arena maze |
-| Players | 1 human + 1–7 AI (up to 8 participants) |
-| Difficulty | Easy / Normal / Hard, presets unchanged |
-| Ranking | final score first, collected item count second |
-| Not in this phase | item respawning (needs separate approval) |
-| Kept | Classic behaviour, AI stuck detection and recovery, all existing features |
+| # | Topic | Decision |
+|---|---|---|
+| D1 | Mode | `large_timed`, new mode id `MODE_ARENA_TIMED = 2` |
+| D2 | Length | Exactly 180 s (5 400 simulation ticks at 30 Hz). The match keeps running when the maze becomes empty |
+| D3 | Item respawn | Designed as an optional future extension (§5), **disabled and not implemented in Phase 3**. Implementing it needs separate approval |
+| D4 | Map | Dedicated **29 × 37** map, no scrolling, the whole maze on screen. Readability and tile size validated on the Xiaomi (1220 × 2712) and at 720 × 1600. **27 × 33 only as a fallback**, if readability fails |
+| D5 | Ranking | 1. final score, descending; 2. collected items, descending; exact ties on both **share a rank**. No third criterion (deaths are not used) |
+| D6 | Players | 1 human + 1–7 AI; Easy / Normal / Hard presets unchanged |
+| D7 | Existing Arena | Stays selectable as the **Small** map and keeps Phase 2.2 behaviour **exactly** (mode 1, `test:arena_8p`, same rules, bots, HUD and results). Only **Large** uses the new 180 s rules |
+| D8 | Simulation version | **`SIM_VERSION` 3** for the new simulation. Golden hashes and replays of `SIM_VERSION` 2 stay valid. New independent golden scenarios for mode 2. Old clients must not be able to read mode 2 as the old Arena mode (§4) |
+| D9 | Kept | Classic behaviour, AI stuck detection and recovery, all existing features, Android compatibility, visual identity |
 
----
-
-## 0. Summary and the one open decision
-
-The plan adds a **new mode id** (`MODE_ARENA_TIMED = 2`), so the existing Arena FFA mode (id 1), Classic (id 0), every golden hash and every saved replay stay byte-identical. The simulation core gets two small additive changes, both inert for modes 0 and 1:
-- a per-pac **collected-item counter** for the tie-break;
-- a hook the core calls on pickup.
-
-**Decision needed before 3.2: the maze will be empty long before 180 s.** I measured how fast the Phase 2.2 bots clear today's mazes (10 seeds per row, script run against the current build; nothing committed):
-
-| Maze | Items | 2 players | 4 players | 8 players |
-|---|---|---|---|---|
-| `test:arena_8p` 21 × 19, Normal | 176 | 16 s | 9 s | **6 s** |
-| `test:arena_8p` 21 × 19, Hard | 176 | 21 s | 14 s | 6 s |
-| Classic maze A 21 × 24, Normal | 178 | 16 s | 9 s | – (4 spawns) |
-
-- With 8 players the pacs eat about **1 item per tick** together (≈ 29 items/s).
-- Lasting 180 s would need roughly 5 000 items: a maze of about 100 × 100 tiles, which no phone can show.
-- The largest maze that still fits a portrait phone without scrolling (29 × 37, §2) holds about 450–550 items. That is roughly **20 s with 8 players and 45–60 s with 2** (estimate, to be measured in 3.2).
-
-After the last item is gone, power orbs are gone too, so nobody can eat ghosts or rivals. Scores freeze, and only ghosts move with intent. As specified ("emptying all collectibles must not end the match early", "no respawning"), a typical 1 + 7 match would therefore have **2½ minutes of play in which nothing can change the ranking**.
-
-Options (my recommendation first):
-
-| | Option | Sim impact | Needs your approval |
-|---|---|---|---|
-| A | **Build Phase 3 as specified, with item respawn designed but switched off** (`Ruleset.item_respawn_ticks = 0`). Measure the empty-maze time on the real map in 3.3, then decide whether to switch respawn on (subphase 3.R) | none until switched on | only for switching it on |
-| B | Accept the empty endgame as is | none | – |
-| C | A much larger maze with a camera that follows the player (about 61 × 61) | none in the sim; large view, input and readability work; still empties in about 60–90 s with 8 players | yes (scope) |
-| D | A different scoring source after the maze is empty (for example: survival points, or power orbs only, returning on a timer) | new rules | yes (rules) |
-
-This document assumes **A**. Everything up to and including subphase 3.6 is identical under A and B.
+**Known consequence of D2 + D3** (from rev. 1, measured with the Phase 2.2 bots):
+- Today's 176-item maze empties in about 6 s with 8 players, 9–14 s with 4, and 16–21 s with 2.
+- The 29 × 37 map (about 450–550 items, estimated) should empty in about 20 s with 8 players and about 45–60 s with 2.
+- After that, only the bonus fruit (if still up) can change scores, so the ranking is mostly decided early.
+- This is accepted for Phase 3. The 3.2 measurement on the real map is the input for a later decision on §5.
 
 ---
 
@@ -56,362 +30,421 @@ This document assumes **A**. Everything up to and including subphase 3.6 is iden
 ### 1.1 Architecture relevant to Arena
 | Layer | Files | Role today |
 |---|---|---|
-| Rules data | `src/core/rules/ruleset.gd`, `difficulty.gd`, `match_config.gd` | `Ruleset.match_ticks` is already `30 * 180` = 5 400 (180 s at 30 Hz). The `Difficulty` presets use `Ruleset.defaults(mode)`, so they apply to any non-Classic mode unchanged. `MatchConfig.mode` is a `u8` in the ticket and replay bytes |
-| Mode rules | `src/core/sim/game_mode.gd`, `modes.gd` | Hooks for setup, death, respawn, level clear, end and placements. `ArenaFfaMode.check_end` ends on `items_left == 0` **or** time. `placements()` = score, then slot. `Modes.create()` maps **any unknown id to Arena FFA** (risk R4) |
-| Core | `src/core/sim/simulation.gd`, `src/core/state/*.gd` | Step: inputs → timers → movement → pickups → collisions → level progress (`on_level_cleared`) → end check → `tick += 1`. `PacState` has `pellets_eaten`, but **no power-orb count** |
-| Levels | `src/levelgen/test_mazes.gd`, `classic_mazes.gd`, `level_catalog.gd` | Arena uses `test:arena_8p`: 21 × 19, the 4-spawn `arena_small` plus 4 spawns added in code, 176 items. A replay stores a `level_ref` string; the verifier rebuilds the level from it |
-| Session / UI | `src/game/game_setup.gd`, `game_session.gd`, `src/ui/main_menu.gd`, `hud.gd`, `game_screen.gd`, `overlay.gd`, `src/view/*` | `GameSetup.arena()` → mode 1 on `test:arena_8p`. The HUD shows TIME and RANK for any non-Classic mode. `GameSession.seconds_left()` is keyed to `MODE_ARENA_FFA` only. The results screen is an overlay menu listing placement and score. The view fits the whole maze into the screen (`GameView.fit`) |
-| AI | `src/ai/bots/simple_bot.gd`, `src/ai/ghosts/ghost_brain.gd`, `src/ai/nav_monitor.gd`, `tools/ai/stuck_scan.gd` | Phase 2.2 navigation fixes, plus stuck detection and recovery by normal movement. `SimpleBot.new()` is the frozen golden reference; game and server bots use `stable_nav` |
-| Server | `src/server/server_match.gd`, `match_host.gd`; backend `nakama/internal/matchcfg/matchcfg.go` | Server bots use `SimpleBot.navigator()`. The backend knows `ModeClassic = 0` and `ModeArenaFFA = 1`, and `CurrentSimVersion = 2` |
-| Determinism | `tests/determinism/golden/sim_v2.json`, `src/diagnostics/determinism_suite.gd` | 5 scenarios (1 Classic, 4 Arena FFA on `arena_small`), each with a final hash, tick chain and checkpoints every 900 ticks |
+| Rules data | `src/core/rules/ruleset.gd`, `difficulty.gd`, `match_config.gd` | `Ruleset.match_ticks` is already `30 * 180` = 5 400. The `Difficulty` presets use `Ruleset.defaults(mode)`, so they apply to any non-Classic mode unchanged. `MatchConfig` is 13 bytes: `u16 sim_version, u8 mode, i64 seed, u8 players, u8 ghosts` |
+| Mode rules | `src/core/sim/game_mode.gd`, `modes.gd` | Hooks for setup, death, respawn, level clear, end and placements. `ArenaFfaMode.check_end` ends on `items_left == 0` **or** time. `placements()` = score, then slot. `Modes.create()` maps **any unknown id to Arena FFA** |
+| Core | `src/core/sim/simulation.gd`, `src/core/state/*.gd` | Step: inputs → timers → movement → pickups → collisions → level progress → end check → `tick += 1`. `PacState` has `pellets_eaten` but no power-orb count. `SimState.serialize()` (the hashed state) **does not contain `sim_version`** |
+| Version checks | `src/core/version.gd`, `src/core/io/replay_verifier.gd`, `src/net/match_ticket.gd` | The verifier rejects `r.sim_version != SIM_VERSION` (`sim_version_mismatch`). Tickets are rejected on `config.sim_version != SIM_VERSION`. The golden test and the device test runner load `golden/sim_v%d.json` for the build's `SIM_VERSION` |
+| Levels | `src/levelgen/test_mazes.gd`, `classic_mazes.gd`, `level_catalog.gd` | Arena uses `test:arena_8p` (21 × 19, 176 items, 8 spawns). A replay stores a `level_ref` and the level checksum |
+| Session / UI | `src/game/game_setup.gd`, `game_session.gd`, `src/ui/main_menu.gd`, `hud.gd`, `game_screen.gd`, `overlay.gd`, `src/view/*` | `GameSetup.arena()` → mode 1 on `test:arena_8p`. The HUD shows TIME and RANK for non-Classic modes. `GameSession.seconds_left()` is keyed to `MODE_ARENA_FFA`. The results screen is an overlay listing placement and score. The view fits the whole maze into the screen |
+| AI | `src/ai/bots/simple_bot.gd`, `src/ai/nav_monitor.gd`, `tools/ai/stuck_scan.gd` | Phase 2.2 navigation fixes, plus stuck detection and recovery. `SimpleBot.new()` is the frozen golden reference |
+| Server / backend | `src/server/*`, `src/net/match_ticket.gd`; backend `nakama/internal/matchcfg/matchcfg.go`, `fleet/fleet.go`, `main.go` | Backend `CurrentSimVersion = 2`. The fleet only allocates servers whose heartbeat `sim_version` equals the requested one. The matchmaker creates `ModeArenaFFA` tickets |
+| Determinism | `tests/determinism/golden/sim_v2.json`, `src/diagnostics/determinism_suite.gd` | 5 scenarios (1 Classic, 4 Arena FFA): final hash, tick chain, checkpoints |
 
-### 1.2 Phase 2 Arena rules that change
-- **Early end on an empty maze:** must not happen in `large_timed`. It stays in FFA mode 1 (golden scenarios, existing replays, tests).
-- **Tie-break by slot:** `large_timed` uses score, then items collected, then a shared rank (§4.3).
-- **Map:** `large_timed` uses a new catalog entry. `test:arena_8p` stays.
+### 1.2 Observation (left as is)
+`ArenaFfaMode` tests `tick >= match_ticks` before `tick += 1`, so a mode 1 match runs 5 401 steps. This is Phase 2.2 behaviour and stays unchanged (D7). Mode 2 is defined to stop after exactly 5 400 steps (§3.2).
 
-### 1.3 Simulation boundary for Phase 3
+### 1.3 Simulation boundary
 Changes go in this order of preference:
-1. outside `src/core` (session, UI, AI, levels);
+1. outside `src/core`;
 2. new code in `src/core` used only by mode 2;
-3. changes to shared core paths that keep modes 0 and 1 byte-identical.
+3. shared core paths, only where modes 0 and 1 stay byte-identical.
 
-No existing core behaviour changes.
-
-A side note: `ArenaFfaMode` tests `tick >= match_ticks` **before** `tick += 1`, so an FFA match runs 5 401 steps (`state.tick` ends at 5 401). The golden FFA scenarios stop the driver at 5 400 ticks, so this never shows. Mode 1 stays as it is; mode 2 is defined to end after exactly 5 400 steps (§4.2).
+No existing rule, movement, collision, scoring or RNG use changes.
 
 ---
 
-## 2. The large Arena maze
+## 2. The large Arena map
 
-### 2.1 Size and screen fit
-The current renderer fits the whole maze in the safe area, and Phase 3 keeps that (no camera, no scrolling). Fit at the test phone's 1220 × 2712:
+### 2.1 Size and screen fit (D4)
+The whole maze is fitted to the safe area by the existing renderer: no camera, no scrolling.
 
-| Maze | Portrait tile size | Landscape tile size | Items (approx.) |
-|---|---|---|---|
-| 21 × 24 (Classic) | 58 px | 45 px | 178 |
-| **29 × 37 (proposed)** | **42 px** | **≈ 30 px** (37 rows in ≈ 1 100 px) | 450–550 |
-| 33 × 45 | 37 px | 24 px (too small) | 650–750 |
+| Maze | 1220 × 2712 portrait | 2712 × 1220 landscape | 720 × 1600 portrait | Items (approx.) |
+|---|---|---|---|---|
+| 21 × 24 (Classic today) | 58 px | 45 px | 34 px | 178 |
+| **29 × 37 (chosen)** | **42 px** | **≈ 30 px** | **≈ 24 px** | 450–550 |
+| 27 × 33 (fallback only) | 45 px | ≈ 33 px | ≈ 26 px | 380–450 |
 
-The proposal is 29 × 37: the largest size that keeps landscape tiles ≥ 28 px (a pac ≈ 1.6 tiles of thumb travel) and portrait tiles ≥ 40 px. On a 720 × 1600 phone this is ≈ 24 px portrait; acceptance is checked on the smallest device in the test matrix.
+**Readability criteria** (all must hold on both devices, in both orientations where the app allows them):
+- Tile ≥ 24 px on 720 × 1600 portrait, ≥ 28 px on the Xiaomi landscape, ≥ 40 px on the Xiaomi portrait.
+- Pellets, power orbs, the fruit and all 8 pac colours are distinguishable at arm's length (checklist item, judged by you on the device).
+- No overlap of the maze with the HUD, the leaderboard or the D-pad.
+- The frame rate is unchanged (§7.2, 3.7).
+
+If any of these fails on 29 × 37, the **27 × 33 fallback** is used. It gets a new level ref (`arena:large_v1b`), so it never shares an id with the 29 × 37 layout.
 
 ### 2.2 Layout rules
-These are the existing validation rules, plus Arena-specific ones. All are checked by a new level test (`level_catalog_test`).
-- **Original** hand-made layout (RISK-8: no copy of any existing maze), mirrored left/right like the existing mazes. An ASCII draft is the first deliverable of 3.2.
-- **8 pac spawns,** spread so that for every spawn:
-  - the BFS distance to the nearest other spawn is ≥ 8 tiles;
-  - the BFS distance to the house exit is ≥ 10 tiles;
-  - the spread of each spawn's distance to its nearest 25 % of items is ≤ 15 % (a fair start).
-- **One ghost house** with a gate and 4 ghost spawns in the centre. `ghost_count` stays 4 (difficulty presets unchanged).
-- **2 wrap tunnels** (left/right), at rows that do not pass the house.
-- **8 power orbs** (Arena FFA today has 4 for up to 8 players).
-- **No dead ends** (the Phase 2.2 root cause 2 started in a dead-end pocket), **no open 2 × 2 blocks**, every item reachable, the house exit found, a bonus tile under the house.
-- Degree-3+ junctions at most 6 tiles apart on every corridor, so bots and players have route choices.
+Checked by `level_catalog_test` (new cases):
+- **Original** hand-made layout (RISK-8), mirrored left/right. The ASCII draft is reviewed with you before it is frozen.
+- **8 pac spawns:**
+  - BFS distance ≥ 8 tiles to the nearest other spawn;
+  - ≥ 10 tiles to the house exit;
+  - fair start: for each spawn, the number of items within 12 steps differs by ≤ 15 % between spawns.
+- **One ghost house** with a gate and 4 ghost spawns. `ghost_count` stays 4.
+- **2 wrap tunnels**, not on the house rows. **8 power orbs.** A bonus tile under the house.
+- **No dead ends** (the Phase 2.2 root cause 2 started in one), no open 2 × 2 blocks, every item reachable, the house exit found.
+- Junctions (degree ≥ 3) at most 6 tiles apart along any corridor.
 
-### 2.3 Catalog and versioning
-- New constant `LevelCatalog.ARENA_LARGE := "arena:large_v1"`, built by `src/levelgen/arena_mazes.gd` (new). `max_players("arena:large_v1") == 8`.
-- The ref is versioned: any later change to the layout gets a new ref (`arena:large_v2`), so old replays still verify against `v1`.
-- The level checksum is recorded in the new golden scenarios (§5.3), so an accidental edit fails a test.
-
----
-
-## 3. Technical implementation breakdown
-
-### 3.1 Files and modules
-
-| Area | File | Change | Kind |
-|---|---|---|---|
-| Rules | `src/core/rules/match_config.gd` | `const MODE_ARENA_TIMED := 2` | additive |
-| Rules | `src/core/rules/ruleset.gd` | **none** in 3.1 (`match_ticks` is already 5 400). 3.R only: an `item_respawn_ticks` field, which changes the ruleset bytes (see R2) | – |
-| Modes | `src/core/sim/modes.gd` | New `ArenaTimedMode`: `check_end` (time only), `on_level_cleared → false`, `placements()` (§4.3), `on_item_collected()`. `create()` returns `null` for an unknown id instead of falling back to FFA | additive + hardening |
-| Modes | `src/core/sim/game_mode.gd` | New no-op hook `on_item_collected(sim, pac, item)`; new `END_*` not needed (`END_TIME` reused) | additive |
-| Core | `src/core/sim/simulation.gd` | `_pickup()` calls `mode.on_item_collected(...)`: one line, after the existing bookkeeping. The constructor fails cleanly when `Modes.create` returns `null` | additive |
-| State | `src/core/state/sim_state.gd` | `items_collected: PackedInt32Array` (per pac), **serialized only when non-empty**, after the existing fields. Modes 0 and 1 never fill it, so their bytes and hashes do not change | additive (see R1) |
-| Levels | `src/levelgen/arena_mazes.gd` (new), `level_catalog.gd` | The large map and its ref | additive |
-| Session | `src/game/game_setup.gd` | `GameSetup.arena_timed(difficulty, bots)` with mode 2 and `arena:large_v1`. `arena()` stays | additive |
-| Session | `src/game/game_session.gd` | `seconds_left()` and the end-of-match handling accept mode 2. `is_timed()` helper. Rank helper with ties | small |
-| UI | `src/ui/main_menu.gd` | Arena setup screen (§6.1) | change |
-| UI | `src/ui/hud.gd` | Timer with last-10-seconds state; compact live leaderboard (§6.2) | change |
-| UI | `src/ui/leaderboard.gd` (new) | The live leaderboard control, shared with the results screen | new |
-| UI | `src/ui/game_screen.gd`, `overlay.gd` | Results screen (§6.3); the timer-end banner | change |
-| UI | `src/ui/perf_test.gd` | The Arena frame-rate run moves to `large_timed` 1 + 7 (the old run is kept as a second Arena entry) | change |
-| View | `src/view/maze_layer.gd`, `items_layer.gd`, `actors_layer.gd` | Expected none; verified for 29 × 37 (render-to-texture size and MultiMesh count ≈ 550) | check |
-| AI | `src/ai/bots/simple_bot.gd` | **Empty-maze behaviour** (§4.5): roam and evade when no item is left, instead of standing still or circling, only when `stable_nav`. The reference bot is unchanged | bot-side |
-| AI | `src/ai/nav_monitor.gd`, `tools/ai/stuck_scan.gd` | Configs for `large_timed` (1 + 1, 1 + 3, 1 + 7 per difficulty); the "circling" rule needs an empty-maze allowance (§4.5) | tools |
-| Server | `src/server/server_match.gd`, `match_host.gd` | Accept mode 2 in tickets, level ref by mode; bots unchanged | small |
-| Backend | `nakama/internal/matchcfg/matchcfg.go` (+ tests) | `ModeArenaTimed = 2`, validation of allowed modes, interop fixture for a mode-2 ticket. **No deploy** | small |
-| Tests | see §5 | new and extended | – |
-| Docs | `docs/03-game-design.md`, `05-multiplayer-architecture.md`, `09-testing-strategy.md`, phase 3 report | rules and test rows | docs |
-
-### 3.2 What is deliberately **not** changed
-- `Movement`, collisions, the ghost AI (`GhostBrain`), scoring values, the turn buffer and cornering.
-- `Ruleset` bytes for modes 0 and 1, `Replay` format, `PROTOCOL_VERSION`.
-- `ArenaFfaMode` and `test:arena_8p`, which remain reachable from the menu, tests and replays.
-- Classic, in any way.
+### 2.3 Catalog
+- `LevelCatalog.ARENA_LARGE := "arena:large_v1"`, built by a new `src/levelgen/arena_mazes.gd`; `max_players == 8`.
+- Any later layout change gets a new ref. The level checksum is part of the new golden scenarios.
+- `test:arena_8p` and every other existing ref stay as they are.
 
 ---
 
-## 4. Rules specification (mode 2, `large_timed`)
+## 3. Rules of mode 2 (`large_timed`)
 
-### 4.1 Setup
-- Every pac starts at its own spawn (slot `i` → `pac_spawns[i]`) with a spawn shield, as in FFA.
-- No lives: unlimited respawns after `pac_respawn_ticks`, as in FFA.
+### 3.1 Setup
+- Slot `i` starts on `pac_spawns[i]` with the spawn shield, as in FFA.
+- No lives, unlimited respawns (as FFA).
 - `items_collected[i] = 0`.
 
-### 4.2 Time and end
-- `match_ticks = 5400`: the default ruleset, identical for all three presets.
-- The match ends in the step where `state.tick == match_ticks - 1`, **before** `tick += 1`. So exactly **5 400 steps** are simulated, `state.tick` reads 5 400 afterwards, and that equals 180.000 s at 30 Hz.
-- Wall-clock time differs only by pause time (the session does not tick while paused or in the background).
-- `check_end` never ends on `items_left == 0`; `on_level_cleared` returns `false`, so the level does not reload. With an empty maze, ghosts keep running their scatter/chase schedule and pacs keep moving.
-- The READY countdown (`GameSession.READY_SECONDS`) is not part of the 180 s.
+### 3.2 Time and end (D2)
+- `match_ticks = 5400`: the default ruleset value, identical in all three presets. No ruleset change is needed.
+- The match ends in the step where `state.tick == match_ticks - 1`, before `tick += 1`. Exactly **5 400 steps** run; afterwards `state.tick == 5400` (180.000 s).
+- The READY countdown is not counted. Pause and background time are not counted (the session does not tick).
+- `check_end` never ends on `items_left == 0`. `on_level_cleared` returns `false`, so the level is not reloaded. With an empty maze:
+  - ghosts keep their scatter/chase schedule;
+  - pacs keep moving;
+  - the bonus fruit follows the existing rule (at 30 % and 70 % eaten, once each).
 
-### 4.3 Ranking
-Ordered by:
-1. `score`, highest first;
-2. `items_collected` (pellets + power orbs this pac picked up; the bonus fruit is not counted), highest first;
-3. if both are equal, the players **share the rank** (for example, two players shown as "2=" and the next as 4th). The list order within a tie is by slot, only so that it is deterministic.
+### 3.3 Ranking (D5)
+- **Order:** score descending, then `items_collected` descending (pellets + power orbs picked up; the fruit, ghosts and rivals do not count).
+- **Shared rank:** players equal on both get the same rank. The next rank skips (1, 2, 2, 4, competition ranking).
+- **Display order:** within a tie, players are listed by slot. This is only for a stable display order and does not affect the rank.
+- **API:**
+  - `placements()` returns the display order.
+  - New `ranks()` returns the rank per slot.
+  - The HUD, the results screen, `GameSession.human_rank()` and the server result report use `ranks()` in mode 2.
+- Mode 1 keeps its Phase 2.2 `placements()` (score, then slot) unchanged (D7).
 
-`placements()` returns the ordered slots. A new `ranks()` returns the shared rank per slot. The HUD, the results screen and the server's result report use `ranks()`.
+### 3.4 Collected-item counter
+- `SimState.items_collected: PackedInt32Array`, one entry per pac, filled only by mode 2 through a new `GameMode.on_item_collected(sim, pac, item)` hook. `Simulation._pickup()` calls the hook once per eaten pellet or power orb, after the existing bookkeeping.
+- Serialization: appended **only when the array is non-empty**, as a tagged trailer (`u8 0x01, u8 n, n × u16`). Modes 0 and 1 never fill it, so their serialized bytes and hashes do not change. `deserialize` reads the trailer only if bytes remain.
 
-### 4.4 Items with an empty maze
-- No respawn in Phase 3.
-- The bonus fruit still spawns at 30 % and 70 % eaten (existing rule), once each.
-- With `item_respawn_ticks > 0` (3.R, needs approval): an eaten pellet or power orb returns after that many ticks, unless a pac stands on the tile. Collected counts and scores apply as normal. The value would come from the 3.3 measurement.
-
-### 4.5 AI on the large map
-`SimpleBot`, `stable_nav` only:
-- When `items_left == 0` (and no bonus fruit is up), the bot has no BFS goal.
-  - Today it falls back to `_escape_dir`, which is fine near ghosts but drifts or stands far from them.
-  - New behaviour: **roam**. Pick a random reachable tile ≥ 12 steps away (the same helper the stuck recovery uses), walk there with normal ghost avoidance, then repeat.
-  - Hard bots keep hunting rivals only while they hold power (unchanged).
-- The stuck detection and recovery thresholds stay as they are; the scan must show 0 recoveries needed on the large map.
-- `NavMonitor` "circling" (≤ 4 distinct tiles in 10 s) stays an error during the item phase. In the empty phase, roaming covers far more tiles than 4, so no allowance should be needed. If one is needed, it must be justified in the report and not silently loosened.
+### 3.5 AI in mode 2
+In `SimpleBot`, with `stable_nav`, and **only in mode 2**:
+- When no item and no fruit is left, the bot **roams**: it walks to a random reachable tile ≥ 12 steps away (the same helper the stuck recovery uses), with normal ghost avoidance, then picks the next.
+- Hard bots still hunt rivals while powered (unchanged).
+- Stuck detection, recovery and their thresholds stay unchanged.
+- Bots in modes 0 and 1 are not affected (D7).
+- The reference bot `SimpleBot.new()` stays frozen.
 
 ---
 
-## 5. Testing strategy
+## 4. `SIM_VERSION` 3: migration and replay compatibility (D8)
 
-### 5.1 Determinism and replay compatibility (gate for every subphase that touches `src/core`)
-| Check | How | Pass |
+### 4.1 What version 3 means
+- `SimVersion.SIM_VERSION` becomes **3**.
+- Version 3 = version 2 + mode 2 (+ its `items_collected` trailer and `on_item_collected` hook).
+- For modes 0 and 1, version 3 produces **byte-identical states** to version 2: same code paths, same RNG calls, no trailer. `sim_version` is not part of the hashed state, so the version-2 golden hashes remain the expected values under the new build.
+- `GEN_VERSION` and `PROTOCOL_VERSION` are unchanged. The ticket and replay formats are unchanged; only the version number inside them changes.
+
+### 4.2 Version rules in the new build
+| Input | `sim_version` 2 | `sim_version` 3 |
 |---|---|---|
-| Existing golden hashes unchanged | `tests/determinism/golden_test.gd` against `sim_v2.json` (5 scenarios: final, tick chain, checkpoints) | byte-identical; `sim_v2.json` **not regenerated** |
-| Existing replays verify | the replay tests, plus a stored Phase 2 Arena and Classic replay checked in as fixtures before 3.1 starts | `ok` |
-| Fuzz | `tools/fuzz/run_parallel.py --seeds 1000` | 0 failures, 550 800 ticks, identical to the baseline |
-| Unknown mode rejected | verifier with `mode = 7` | fails with a clear error (today it would silently run FFA) |
-| New golden scenarios | 3 new scenarios in a new file `sim_v2_timed.json` (not appended to `sim_v2.json`): 2 scripted, 8 scripted, 8 reference bots on `arena:large_v1`, 5 400 ticks | recorded on x86-64, re-run on ARM64 and on the Xiaomi (device test screen) with identical hashes |
-| Cross-check | a mode-2 replay recorded by the client verifies on the headless server build | `ok` |
+| Mode 0 (Classic) | accepted: runs with the v2 rules (identical code) | accepted |
+| Mode 1 (Small Arena) | accepted: runs with the v2 rules (identical code) | accepted |
+| Mode 2 (Large Arena) | **rejected** (`mode_not_in_version`): mode 2 did not exist in v2 | accepted |
+| Mode ≥ 3 (unknown) | **rejected** (`unknown_mode`) | **rejected** (`unknown_mode`) |
+| `sim_version` 1 or ≥ 4 | **rejected** (`sim_version_mismatch`), as today | – |
 
-### 5.2 Test cases per subphase, with acceptance criteria
+Implementation:
+- `SimVersion.SUPPORTED := [2, 3]` and `SimVersion.modes_for(v)` (v2: {0, 1}; v3: {0, 1, 2}).
+- `Modes.create()` returns `null` for unknown ids instead of falling back to FFA. `Simulation` / `ReplayVerifier` / `MatchTicket` reject before simulating.
+- **Recording:** every new match records `sim_version` 3, in all modes. One rule, no per-mode stamping.
+- **Verifying and replaying:** a replay is verified with the version it was recorded with (2 or 3), within `SUPPORTED`.
 
-**3.0 Baseline freeze**
-- Record the current golden results, fuzz totals, test count (98) and UI checks (30/31) in `results/phase3/baseline.json`.
-- Store one replay per mode as fixtures.
-- **Accept:** baseline committed; all of it reproduces.
+### 4.3 Old clients cannot misread mode 2
+- Old builds (0.1.x–0.2.2, `SIM_VERSION` 2) reject any replay with `sim_version != 2` (`replay_verifier.gd`) and any ticket with `config.sim_version != 2` (`match_ticket.gd`).
+- Every mode 2 match is recorded as version 3, and version 2 + mode 2 is rejected by the new build, so **no valid artifact ever carries (v2, mode 2)**. An old client therefore sees a mode 2 replay or ticket as a version mismatch and never runs it as Arena FFA.
+- Online, the backend fleet allocates only servers whose heartbeat `sim_version` equals the ticket's. A v2 server is never given a v3 match.
+- Covered by tests (§7.1): a mode 2 replay fed to a verifier fixed at v2 rules fails with `sim_version_mismatch`; a handcrafted (v2, mode 2) replay fails in the new build with `mode_not_in_version`.
 
-**3.1 Mode 2 in the simulation**
-| Test | Accept |
-|---|---|
-| `test_timed_mode_runs_exactly_180_seconds` | ends after 5 400 steps; `state.tick == 5400`; `end_reason == END_TIME`; for every difficulty |
-| `test_timed_mode_does_not_end_on_empty_maze` | a tiny test maze emptied at about tick 300: the match continues to 5 400; no level reload; `items_left` stays 0; the bonus fruit spawns at most twice |
-| `test_timed_placements_score_then_items` | constructed states: higher score wins; equal score → more items wins; both equal → shared rank, slot order |
-| `test_items_collected_counts_pellets_and_power_only` | the counter rises with pellets and power orbs and not with the fruit, ghosts or rivals; per pac; survives `serialize`/`restore` |
-| `test_ffa_and_classic_bytes_unchanged` | `SimState.serialize()` for modes 0 and 1 is byte-identical to the 3.0 baseline over 5 400 ticks |
-| `test_difficulty_presets_identical_for_mode_2` | `Difficulty.ruleset(2, d).checksum() == Difficulty.ruleset(1, d).checksum()`; `identify` works for mode 2 |
-| replay round-trip + tamper for mode 2 | ok; a tampered score or ruleset is rejected |
-| invariant fuzz extended to mode 2 | 1 000 seeds, 0 violations |
-| **Gate** | §5.1, all rows |
+### 4.4 Golden files
+| File | Content | Changed? |
+|---|---|---|
+| `tests/determinism/golden/sim_v2.json` | The 5 existing scenarios | **never regenerated**; must stay identical |
+| `tests/determinism/golden/sim_v3.json` (new) | **Independent mode 2 scenarios only:** `timed2_scripted`, `timed8_scripted`, `timed8_bots` (reference bots), `timed4_mixed`, all on `arena:large_v1`, 5 400 ticks; plus one with the maze emptied early | new |
 
-**3.2 Large map**
-| Test | Accept |
-|---|---|
-| layout validation (`level_catalog_test`) | every rule in §2.2; 8 spawns |
-| spawn fairness | distances and item-share spread within §2.2 limits |
-| screen fit (UI flow) | at 1220 × 2712 portrait, 2712 × 1220 landscape and 720 × 1600: tile size ≥ 40 / 28 / 24 px; the whole maze, HUD and controls fit the safe area with no overlap |
-| clear-time measurement | 10 seeds × {1 + 1, 1 + 3, 1 + 7} × 3 difficulties; reported in the 3.2 report → input for the decision in §0 |
+- The golden test and the device test runner loop over **both** files: v2 scenarios run with `sim_version` 2 configs; the v3 file with version 3.
+- In addition, the 5 v2 scenarios are re-run stamped `sim_version` 3 and must give the **same** state hashes. This proves that modes 0 and 1 did not change.
+- The cross-architecture check (x86-64, ARM64, 32-bit ARM, the Xiaomi device test screen) is repeated for both files.
 
-**3.3 AI on the large map**
-| Test | Accept |
-|---|---|
-| stuck scan, `large_timed` configs (9), 30 min each | 0 frozen / circling / housed episodes; 0 bot recoveries |
-| empty-maze behaviour | after `items_left == 0` every bot covers ≥ 20 distinct tiles per 10 s and none is caught by `NavMonitor` |
-| existing navigation tests | `npc_navigation_test` still passes on the old mazes |
-| full matches | 1 + 7 on each difficulty: 180 s, every bot scores > 0, the replay verifies |
-| difficulty ordering | 200 matches, 1 Hard bot vs 1 Easy bot: Hard wins ≥ 60 % |
+### 4.5 Replay compatibility
+- **Old replays (v2), all modes:** verify in the new build. Kept as fixtures in `tests/fixtures/replays/` (one Classic, one Small Arena, recorded by 0.2.2 before 3.1 starts).
+- **New replays (v3), modes 0 and 1:** verify in the new build. Old builds reject them as a version mismatch. That is accepted: nothing needs forward compatibility, and no leaderboard exists yet.
+- **New replays (v3), mode 2:** verify in the new build only.
+- **Leaderboard note:** `docs/04-database-schema.md` §5 accepts only the default (Normal) ruleset. It will also have to state the accepted `sim_version` set when Phase 8 builds it; documented, nothing to do now.
 
-**3.4 Session, timer, live leaderboard**
-| Test | Accept |
-|---|---|
-| `seconds_left` | 180 at the start (shown 3:00), counts down, 0 at the end; frozen while paused and in the background |
-| frame-rate independence (existing test, extended to mode 2) | identical hashes at 60 / 30 / 144-90 Hz and with jittery frames |
-| live leaderboard | matches `ranks()` every tick in a 1 + 7 bot match; ties shown as shared; updates at most 4 × per second (no per-frame relayout) |
-| UI flow | the timer in the last 10 s, the leaderboard visible in portrait and landscape, no overlap with the D-pad |
+### 4.6 Backend migration (implemented in 3.6, not deployed)
+- `matchcfg.CurrentSimVersion = 3`, plus `ModeArenaTimed = 2`.
+- `Parse` / validation reject unknown modes, and reject mode 2 with `SimVersion < 3`.
+- The interop fixture is regenerated with a v3 ticket (and one mode 2 ticket). The v2 fixture is kept for the rejection test.
+- The matchmaker keeps creating `ModeArenaFFA` tickets until online `large_timed` is scheduled (Phase 6). Only the version changes.
+- **No deploy:** the VPS keeps running whatever it runs; nothing changes there.
 
-**3.5 Setup and results screens**
-| Test | Accept |
-|---|---|
-| UI flow: Arena setup | map (Large 3:00 / Small classic rules), difficulty and AI count (1–7) are selectable by touch and D-pad; settings persist; Back returns |
-| UI flow: results | after a match (driven by bots, shortened with a test-only ruleset override) the screen shows rank, score and items for all players; ties shown; Play again and Main menu work; Back works |
-| Old Arena still playable | the "Small" map starts mode 1 on `test:arena_8p` as in 0.2.2 |
-| Classic unchanged | the existing Classic UI flow checks pass unchanged |
+---
 
-**3.6 Server and backend sync**
-| Test | Accept |
-|---|---|
-| Go: `matchcfg` parse/serialize, mode 2 | round-trip; unknown modes rejected |
-| interop fixture | a mode-2 ticket from Go parses in GDScript (`ticket_test`) |
-| server test | a headless server match in mode 2 with 8 bots runs 5 400 ticks and reports results ordered by `ranks()` |
-| **no deploy** | nothing changes on any VPS |
+## 5. Item respawn: optional future extension (D3, not in Phase 3)
 
-**3.7 Device run and report** (an APK only after you approve it)
-| Test | Accept |
-|---|---|
-| Performance test, `large_timed` 1 + 7 on the Xiaomi | ≥ 57 FPS average, P95 ≤ 20 ms, input pipeline OK, 0 mouse clicks |
-| 180 s match on the device | the timer matches a stopwatch within 1 s (no pauses) |
-| 20–30 min stability (existing checklist §6) with `large_timed` | no crash; memory stable |
-| Full suite, fuzz, UI flow, scans | all pass; golden hashes unchanged |
-
-### 5.3 Long-running checks
-- `stuck_scan` gets the `large_timed` configs: 1 min each in CI, 30 min each per milestone.
-- A "180 s match soak": 500 bot matches per difficulty, checking that each ends at exactly 5 400 ticks and its replay verifies.
+Documented so the Phase 3 code does not block it. **Nothing in this section is implemented in Phase 3.**
+- **Rule (proposal):** an eaten pellet or power orb returns to its tile `item_respawn_ticks` after it was eaten. It only reappears when no pac is within half a tile of that tile. The fruit does not respawn. Scoring, collected counts and fright behaviour apply as normal.
+- **State:** a per-tile countdown (u16 per item tile) in a second tagged trailer of `SimState`. Mode 2 only.
+- **Ruleset:** a new field `item_respawn_ticks` (0 = off). Adding it to `Ruleset.to_bytes()` changes every ruleset checksum, so it must come with **`Ruleset.FORMAT` 2 and `SIM_VERSION` 4**, its own golden file, and the same version rules as §4.2. Version 3 replays (respawn off) stay valid.
+- **Tuning input:** the 3.2/3.3 measurements: time until the maze is empty, and the items per player per second.
+- **Phase 3 rule:** mode 2 must not contain respawn code, flags or dormant fields. The extension starts only after separate approval.
 
 ---
 
 ## 6. UI design
 
-The existing visual identity stays: `UiTheme` buttons and choices, `Palette` colours (one colour per pac slot, gold for highlights), the same fonts, portrait and landscape layouts, safe areas, and D-pad and Back support on every screen.
+The existing visual identity stays: `UiTheme` controls, `Palette` (one colour per pac slot, gold highlights), fonts, portrait and landscape layouts, safe areas, D-pad and Back on every screen.
 
 ### 6.1 Arena setup (main menu → "Arena vs AI")
 ```
  ┌──────────────────────────────┐
  │          ARENA vs AI         │
  │                              │
- │  Map        [ Large · 3:00 ] │  ← choice: Large · 3:00 (default) / Small · classic rules
+ │  Map        [ Large · 3:00 ] │  ← Large · 3:00 (default) / Small · classic rules
  │  Difficulty [   Normal     ] │  ← existing choice
  │  AI         [ 1 2 3 4 5 6 7 ]│  ← existing choice, default 7
  │                              │
- │  180 s · highest score wins  │  ← one rule line (changes with the map)
- │  ties: most items collected  │
+ │  3 minutes · highest score   │  ← rule summary, changes with the map:
+ │  ties: most items collected  │    Small: "ends when the maze is empty or at 3:00"
  │                              │
  │        [   START   ]         │
  │        [   Back    ]         │
  └──────────────────────────────┘
 ```
-- The choices persist in `GameSettings` (new key `arena_map`; the default for new and upgraded installs is Large).
-- With "Small" the screen and game are exactly the 0.2.2 Arena.
+- The choice persists in `GameSettings.arena_map` (default Large for new and upgraded installs).
+- **Small** starts exactly the 0.2.2 Arena: mode 1, `test:arena_8p`, the 0.2.2 HUD and results screen (D7).
 
-### 6.2 In-game: timer and live leaderboard
-Portrait (HUD bar on top, as today):
+### 6.2 In-game timer and live leaderboard (Large only)
 ```
  ┌──────────────────────────────┐
- │ SCORE 1 240   TIME 2:14  ⏸   │  ← existing HUD bar; RANK moves into the board
+ │ SCORE 1 240   TIME 2:14  ⏸   │  ← existing HUD bar
  │ ┌───────────┐                │
- │ │1 AI 3 1320│                │  ← leaderboard: top 3 + you, top-left over the maze,
- │ │2 You 1240 │                │    semi-transparent; your row highlighted in gold;
- │ │3 AI 5 1180│                │    colour square per pac slot; tap to collapse to
- │ └───────────┘                │    "You 2/8"
+ │ │1  AI 3 1320│               │  ← top 3 + you, semi-transparent, top-left;
+ │ │2= You 1240 │               │    your row gold; colour square per slot;
+ │ │2= AI 5 1240│               │    shared ranks shown as "2="; tap to collapse
+ │ └───────────┘                │    to "You 2=/8"
  │        (maze 29 × 37)        │
 ```
-Landscape: the board sits in the side HUD column under TIME (there is room there today).
+- **Landscape:** the board sits in the side HUD column under TIME.
+- **Timer:** `m:ss` rounded up (3:00 at the start, 0:00 only at the end).
+  - Last 10 s: gold, a pulse once per second, and a short tick sound (respects the sound setting).
+  - At 0: a "TIME!" banner for 1.5 s, then the results.
+- **Refresh:** at most 4 × per second, and only when the order or a shown value changes. Text caching as in the current HUD.
 
-Timer:
-- `m:ss`, rounded up (3:00 at the start, never 0:00 while still playing).
-- Last 10 s: the text turns gold and pulses once per second, plus a short tick sound (respects the sound setting).
-- At 0: a "TIME!" banner for 1.5 s, then the results.
-
-The leaderboard refreshes at most 4 × per second and only when the order or a shown score changes (the HUD already caches its text; same approach).
-
-### 6.3 Match results
+### 6.3 Match results (Large)
 ```
  ┌──────────────────────────────┐
  │          MATCH OVER          │
- │      You placed 2nd of 8     │  ← gold; "2nd= of 8" on a tie
+ │     You placed 2nd= of 8     │  ← gold
  │                              │
- │  #  Player   Score   Items   │
- │  1  AI 3     1 320    112    │  ← colour square per slot
- │  2  You      1 240    118    │  ← highlighted row
- │  3  AI 5     1 180     97    │
+ │  #   Player   Score   Items  │
+ │  1   AI 3     1 320    112   │
+ │  2=  You      1 240    118   │  ← highlighted
+ │  2=  AI 5     1 240    118   │
+ │  4   AI 1     1 100     97   │
  │  …                            │
- │  8  AI 2       310     40    │
- │                              │
- │  Ghosts 3 · Rivals 1 · Deaths 2   (your line)
+ │  Ghosts 3 · Rivals 1 · Deaths 2   (your stats; not used for ranking)
  │  Normal · Large · 3:00 · Replay saved
- │                              │
  │  [ Play again ]  [ Main menu ]│
  └──────────────────────────────┘
 ```
-- Built from `ranks()`, so the server and offline results agree.
-- On narrow screens the Items column stays; the stats line wraps (same autowrap fix as the 0.2.2 perf screen).
+- Built from `ranks()`, so offline and server results agree.
+- Lines wrap on narrow screens (as in the 0.2.2 perf screen).
 
 ---
 
-## 7. Architecture impact assessment
+## 7. Testing strategy and acceptance criteria
+
+### 7.1 Compatibility gate (every subphase that touches `src/core`)
+| Check | Pass |
+|---|---|
+| `sim_v2.json`, 5 scenarios, `sim_version` 2 configs | identical final hash, tick chain and checkpoints; the file is not regenerated |
+| The same 5 scenarios stamped `sim_version` 3 | identical state hashes to the v2 file |
+| `sim_v3.json` (mode 2) | identical on x86-64, ARM64, 32-bit ARM and the Xiaomi device test screen |
+| 0.2.2 replay fixtures (Classic, Small Arena) | verify ok |
+| Mode 2 replay against a verifier at v2 rules (a test double with `SIM_VERSION` 2 checks) | `sim_version_mismatch` |
+| Handcrafted (v2, mode 2) replay and ticket in the new build | rejected: `mode_not_in_version` |
+| Unknown mode 7 | rejected: `unknown_mode` (no FFA fallback) |
+| `SimState.serialize()` for modes 0 and 1 over 5 400 ticks | byte-identical to the 3.0 baseline (no trailer) |
+| Invariant fuzz, 1 000 seeds | 0 failures, 550 800 ticks, as the baseline; plus 1 000 seeds of mode 2 with 0 failures |
+| Full suite | all existing tests pass unchanged, except where a test hard-codes `SIM_VERSION` 2 (`ticket_test` byte layout, the `replay_test` mismatch case). Those are updated to the version constant, listed in the 3.1 report, and keep their meaning |
+
+### 7.2 Per subphase
+**3.0 Baseline freeze**
+- Record goldens, fuzz totals, the test count (98) and the UI checks (30 headless / 31 Xvfb) in `results/phase3/baseline.json`.
+- Store the 0.2.2 replay fixtures.
+- **Accept:** reproducible; committed.
+
+**3.1 Mode 2 + `SIM_VERSION` 3 in the simulation**
+| Test | Accept |
+|---|---|
+| `test_timed_mode_runs_exactly_180_seconds` | 5 400 steps, `state.tick == 5400`, `END_TIME`, every difficulty |
+| `test_timed_mode_continues_on_empty_maze` | a small test maze emptied around tick 300 runs to 5 400; no reload; `items_left` stays 0; the fruit at most twice |
+| `test_timed_ranking_score_then_items` | constructed states: score decides; equal score → items decide; both equal → the same rank, next rank skipped, display by slot; no other field influences the rank (deaths varied in the test) |
+| `test_items_collected_pellets_and_power_only` | counts pellets and orbs, not the fruit, ghosts or rivals; per pac; survives serialize/restore |
+| `test_small_arena_identical_to_phase_2_2` | mode 1: v2 goldens plus a 0.2.2 bot match (game bots, 1 + 7, each difficulty) give the same hashes as recorded in 3.0 |
+| `test_difficulty_presets_for_mode_2` | `Difficulty.ruleset(2, d)` equals `ruleset(1, d)` byte for byte; `identify` works |
+| `test_version_rules` | the full §4.2 table |
+| replay round-trip and tamper for mode 2 | ok / rejected |
+| **Gate** | all of §7.1 |
+
+**3.2 Large map**
+| Test | Accept |
+|---|---|
+| Layout validation | every rule in §2.2 |
+| Fit (UI flow) at 1220 × 2712, 2712 × 1220 and 720 × 1600 | tile sizes as in §2.1; whole maze, HUD, leaderboard and D-pad inside the safe area, no overlap |
+| **Readability on devices** | the Xiaomi and a 720 × 1600 phone/emulator profile, checked against §2.1. A device build for this needs your approval at that point (no APK without it). **Fail → switch to the 27 × 33 fallback and repeat** |
+| Clear-time measurement | 10 seeds × {1 + 1, 1 + 3, 1 + 7} × 3 difficulties. Reported, as input for §5 |
+
+**3.3 AI on the large map**
+| Test | Accept |
+|---|---|
+| Stuck scan, 9 `large_timed` configs × 30 min | 0 frozen / circling / housed episodes; 0 recoveries needed |
+| Roaming after the maze is empty | every bot visits ≥ 20 distinct tiles per 10 s; `NavMonitor` stays clean, with no relaxed thresholds |
+| Existing `npc_navigation_test` and old-maze scans | unchanged, all pass (modes 0 and 1 bots are untouched) |
+| Full 1 + 7 matches per difficulty | 5 400 ticks; every bot scores > 0; the replay verifies |
+| Difficulty ordering | 200 matches 1 Hard vs 1 Easy: Hard ranks first in ≥ 60 % |
+
+**3.4 Session, timer and live leaderboard**
+| Test | Accept |
+|---|---|
+| `seconds_left` | 3:00 shown at the start, counts down, 0 at the end; frozen while paused and in the background |
+| Frame-rate independence (existing test, also run for mode 2) | identical hashes at 60 / 30 / 144-90 Hz and with jittery frames |
+| Leaderboard | equals `ranks()` every tick of a 1 + 7 match; shared ranks shown; ≤ 4 updates per second |
+| Perf (build host, then device in 3.7) | `large_timed` 1 + 7 frame-rate run added to the Performance test; the existing Arena run kept unchanged |
+
+**3.5 Setup and results screens**
+| Test | Accept |
+|---|---|
+| UI flow: setup | Map / difficulty / AI selectable by touch and D-pad; settings persist; Back works |
+| UI flow: Large results | rank, score and items for all players; ties shown as "n="; Play again, Main menu and Back work |
+| UI flow: Small | starts mode 1 on `test:arena_8p`; HUD and results identical to 0.2.2 (screenshot comparison against the 0.2.2 shots 11 and 12) |
+| Classic UI checks | unchanged and passing |
+
+**3.6 Server and backend sync (no deploy)**
+| Test | Accept |
+|---|---|
+| Go `matchcfg` | v3 round-trip; mode 2 with v2 rejected; unknown modes rejected |
+| Interop fixtures | v3 ticket (mode 1 and mode 2) parses in GDScript; the v2 fixture is rejected by the new client |
+| Headless server match, mode 2, 8 bots | 5 400 ticks; result ordered by `ranks()` |
+| Fleet | a v2 server is never allocated for a v3 ticket (existing filter, new test case) |
+
+**3.7 Verification, report, device run** (APK only after your approval)
+| Test | Accept |
+|---|---|
+| Performance test on the Xiaomi, `large_timed` 1 + 7 | ≥ 57 FPS average, P95 ≤ 20 ms; input pipeline OK, 0 mouse clicks |
+| Small Arena and Classic runs on the Xiaomi | as in 0.2.2 |
+| Device golden tests (both files) | identical |
+| 180 s match on the device | timer within 1 s of a stopwatch |
+| 20–30 min stability (checklist §6) with `large_timed` | no crash; memory stable |
+| Everything in §7.1 and the full suite, fuzz, UI flow, scans | pass |
+
+### 7.3 Long-running checks
+- `stuck_scan`: adds the 9 `large_timed` configs (1 min each in CI, 30 min each per milestone).
+- 180 s soak: 500 bot matches per difficulty, each ending at exactly 5 400 ticks with a verifying replay.
+
+---
+
+## 8. Technical implementation breakdown (files)
+
+| Area | File | Change |
+|---|---|---|
+| Version | `src/core/version.gd` | `SIM_VERSION = 3`, `SUPPORTED`, `modes_for()` |
+| Rules | `src/core/rules/match_config.gd` | `MODE_ARENA_TIMED := 2` |
+| Rules | `src/core/rules/ruleset.gd` | none (no respawn field in Phase 3) |
+| Modes | `src/core/sim/game_mode.gd`, `modes.gd` | `on_item_collected` hook (no-op by default), `ranks()`; new `ArenaTimedMode`; `create()` returns `null` for unknown ids |
+| Core | `src/core/sim/simulation.gd` | hook call in `_pickup()`; reject a null mode |
+| State | `src/core/state/sim_state.gd` | `items_collected` + tagged trailer (§3.4) |
+| Replay / tickets | `src/core/io/replay_verifier.gd`, `src/net/match_ticket.gd` | version and mode rules of §4.2 |
+| Levels | `src/levelgen/arena_mazes.gd` (new), `level_catalog.gd` | `arena:large_v1` |
+| Session | `src/game/game_setup.gd`, `game_session.gd`, `game_settings.gd` | `GameSetup.arena_large()`; `arena()` unchanged; `seconds_left()` / ranks for mode 2; `arena_map` setting |
+| UI | `src/ui/main_menu.gd`, `hud.gd`, `leaderboard.gd` (new), `game_screen.gd`, `overlay.gd`, `perf_test.gd` | §6; the Small path unchanged |
+| View | `src/view/*` | expected none; verified at 29 × 37 |
+| AI | `src/ai/bots/simple_bot.gd`, `tools/ai/stuck_scan.gd`, `src/ai/nav_monitor.gd` | mode-2-only roaming; new scan configs |
+| Diagnostics | `src/diagnostics/determinism_suite.gd`, `device_test_runner.gd`, `tests/determinism/golden_test.gd` | run both golden files |
+| Server | `src/server/server_match.gd`, `match_host.gd` | mode 2 and version rules |
+| Backend | `nakama/internal/matchcfg/*`, `fleet` tests, `testdata` | §4.6 |
+| Tests | new: `arena_timed_test.gd`, `version_compat_test.gd`, `tests/fixtures/replays/*`; extended: `level_catalog_test`, `npc_navigation_test`, `game_session_test`, `golden_test`, `replay_test`, `ticket_test`, `server_test`, UI flow | §7 |
+| Docs | `03-game-design.md`, `05-multiplayer-architecture.md`, `09-testing-strategy.md`, `phase3-report.md` (new), device checklist | rules, versions, test rows |
+
+**Not changed:** movement, collisions, `GhostBrain`, scoring values, cornering and turn buffer, `Ruleset` bytes, the replay/ticket formats, `PROTOCOL_VERSION`, `GEN_VERSION`, `ArenaFfaMode`, `test:arena_8p`, Classic.
+
+---
+
+## 9. Architecture impact
 
 | Area | Impact | Notes |
 |---|---|---|
-| Simulation core | **Low, additive** | New mode class, one hook call in `_pickup`, one optional state array, an unknown-mode error. No change to the order of operations, movement, collisions or RNG use |
-| Determinism | **None for modes 0 and 1** if R1 is respected; new goldens for mode 2 | `SIM_VERSION` stays 2 (the rule is "bump when an existing golden hash changes"; none does). Alternative in R2 |
-| Replay format | none | The mode byte and level ref already exist |
-| Network protocol | none | `PROTOCOL_VERSION` unchanged; the snapshot carries `SimState`, which grows only in mode 2 |
-| Backend | low | One constant + validation + fixture |
-| Rendering | low–medium | 3× the items and maze area; the MultiMesh and render-to-texture handle it, but it must be measured on the device (R6) |
-| UI | medium | One new control (leaderboard) and two reworked screens |
-| AI | low–medium | The roaming behaviour; new scan configs |
-| Android | none expected | Same export, permissions, ABIs |
+| Simulation core | low, additive | new mode, one hook call, one optional state trailer, unknown-mode rejection |
+| Determinism | none for modes 0 and 1; new goldens for mode 2 | §4.4 proves it twice (v2- and v3-stamped runs) |
+| Versioning | medium (process) | first multi-version build: `SUPPORTED = [2, 3]`; both golden files on every platform |
+| Replay / ticket formats | none | only the version value |
+| Backend | low | constant, validation, fixtures; no deploy |
+| Rendering | low–medium | about 3× the items and maze area; measured on the device |
+| UI | medium | one new control, two screens reworked (Large only) |
+| AI | low | mode-2-only roaming |
+| Android | none expected | same export, permissions, ABIs |
 
 ---
 
-## 8. Risks and dependencies
+## 10. Risks and dependencies
 
 | # | Risk | Likelihood / impact | Mitigation |
 |---|---|---|---|
-| R0 | **Empty maze for most of the 180 s** (§0) | certain / high (gameplay) | Your decision. Measured in 3.2; respawn designed behind a switch (3.R) |
-| R1 | The added state field changes FFA/Classic hashes by accident | medium / high | Serialize it only when non-empty; `test_ffa_and_classic_bytes_unchanged`; golden gate on every core commit |
-| R2 | 3.R adds `item_respawn_ticks` to `Ruleset.to_bytes()` → **every ruleset checksum and replay header changes** | certain if 3.R happens / high | Do 3.R as a new `Ruleset.FORMAT` 2 that is read only for mode 2, or bump `SIM_VERSION` to 3 with new goldens. Decided at 3.R, after your approval |
-| R3 | Old builds (0.2.x) treat mode 2 as FFA (`Modes.create` default) | low (offline only; no online play yet) / medium | Unknown modes rejected from 3.1 on; the backend validates modes; `SIM_VERSION` checks stay |
-| R4 | Off-by-one in the end tick (FFA runs 5 401 steps) copied into mode 2 | medium / low | An explicit 5 400-step test; FFA left as it is and documented |
-| R5 | Bots behave badly on the new map (dead time, pockets, tunnels) | medium / medium | No dead ends by rule; 9 scan configs × 30 min; roaming behaviour; stuck recovery kept |
-| R6 | Frame rate with 8 pacs + 4 ghosts on a 29 × 37 maze on mid-range phones | low–medium / high | Perf test on `large_timed` 1 + 7 at the start of 3.4 (the build machine is not device data); budget 60 FPS on the Xiaomi |
-| R7 | Readability: 30 px tiles in landscape on 6" phones | medium / medium | Screenshots in 3.2; the 720 × 1600 check; fallback 27 × 33 |
-| R8 | Arena matches 30× longer → long CI test times | certain / low | Test-only ruleset overrides for UI and session tests; the full 180 s only in the soak and scans |
-| R9 | Fairness: the spawn position decides the match | medium / medium | Fairness checks in §2.2; slot → spawn could later be shuffled with the match RNG (rule change, not in Phase 3) |
-| R10 | Server and backend drift | low / medium | 3.6 in the same branch, interop fixture, README sync |
+| R1 | Ranking is decided early because the maze empties (D2 + D3) | certain / medium (gameplay) | Accepted for Phase 3; measured in 3.2/3.3; §5 ready for a later decision |
+| R2 | The new state trailer changes mode 0/1 bytes by accident | medium / high | Trailer only when non-empty; byte-identical test; v2- and v3-stamped golden runs |
+| R3 | The `SIM_VERSION` bump breaks tests or tools that assume one version | certain / low | §7.1 lists the affected tests; the golden test and device runner loop over both files |
+| R4 | An old client runs mode 2 as FFA | very low after §4.3 / high | v3 stamping + old builds' strict version checks + (v2, mode 2) rejection + unknown-mode rejection; tests in §7.1 |
+| R5 | The 5 400-step end copies FFA's 5 401-step behaviour | medium / low | Explicit test; FFA documented and unchanged |
+| R6 | Bots on the new map (pockets, tunnels, the empty phase) | medium / medium | No dead ends; 9 scan configs × 30 min; roaming; stuck recovery kept |
+| R7 | Readability at 29 × 37 on 720 × 1600 (≈ 24 px) | medium / medium | Device check in 3.2; fallback 27 × 33 |
+| R8 | Frame rate with 8 pacs + 4 ghosts and about 550 items | low–medium / high | Perf run in 3.4 (host) and 3.7 (device) |
+| R9 | Small Arena drifts from 0.2.2 | low / medium | Mode 1 code untouched; dedicated hash and screenshot tests |
+| R10 | Long test times with 180 s matches | certain / low | Test-only ruleset overrides for UI and session tests; full length only in soaks and scans |
+| R11 | Spawn position decides matches | medium / medium | Fairness checks (§2.2) |
+| R12 | Client / backend drift | low / medium | 3.6 on the same branch; fixtures; README sync |
 
 Dependencies:
-- Your decision on §0 before 3.2 ends (it affects the map size goal), and before 3.R.
-- Godot 4.7.2 and the Android export unchanged.
-- The Xiaomi for 3.7.
-- CI is still blocked by billing; everything runs locally, as in Phase 2.
+- Your approval to implement; your ASCII map review in 3.2.
+- Approval for any device build (3.2 readability, 3.7).
+- The Xiaomi and a 720 × 1600 profile.
+- CI is still blocked by billing; everything runs locally.
 
 ---
 
-## 9. Estimated implementation order
+## 11. Implementation order and estimate
 
 | Step | Content | Depends on | Estimate* |
 |---|---|---|---|
-| 3.0 | Baseline freeze, fixtures | – | 0.5 day |
-| 3.1 | Mode 2 in the sim + tests + new goldens | 3.0 | 1.5–2 days |
-| 3.2 | Large map design (ASCII review with you), validation, fit screenshots, clear-time measurement → **decision on §0** | 3.1 | 2–3 days |
-| 3.3 | AI roaming, scans on the new map | 3.2 | 1–2 days |
-| 3.4 | Session, timer, live leaderboard, perf check | 3.1, 3.2 | 2 days |
-| 3.5 | Setup and results screens, UI flow | 3.4 | 1.5–2 days |
-| 3.6 | Server and backend sync (no deploy) | 3.1 | 0.5–1 day |
-| 3.7 | Full verification, report, APK **after approval**, device checklist | all | 1 day + device time |
-| 3.R | Item respawn (**only if approved**) | 3.3 measurements | 1.5–2 days |
+| 3.0 | Baseline freeze, 0.2.2 replay fixtures | – | 0.5 day |
+| 3.1 | Mode 2, `SIM_VERSION` 3, version rules, `sim_v3.json` | 3.0 | 2–2.5 days |
+| 3.2 | Map: ASCII review → validation → fit and readability (Xiaomi, 720 × 1600) → fallback if needed → clear-time measurement | 3.1 | 2–3 days |
+| 3.3 | AI roaming, scans | 3.2 | 1–2 days |
+| 3.4 | Session, timer, live leaderboard, perf run | 3.1, 3.2 | 2 days |
+| 3.5 | Setup and results screens, UI flow, Small path regression | 3.4 | 1.5–2 days |
+| 3.6 | Server and backend sync, fixtures (no deploy) | 3.1 | 0.5–1 day |
+| 3.7 | Full verification, report, APK and device checklist **after approval** | all | 1 day + device time |
 
 \*One developer; indicative only.
 
 Each step ends with:
-- the full suite, golden hashes and fuzz;
+- the compatibility gate (§7.1);
 - a commit on `ccr-164bdcad-2r3scs`;
-- a short note in the Phase 3 report.
+- a note in the Phase 3 report.
 
-No merge into main and no deploy at any point.
+No merge into main and no deploy. Item respawn (§5) is not part of this plan.
 
 ---
 
-## 10. Questions for approval
-1. The §0 decision: option A (recommended), B, C or D?
-2. The map size: 29 × 37 without scrolling, OK?
-3. Ties: a shared rank when score and items are equal (recommended), or should a third key decide (for example, fewer deaths, then slot)?
-4. Keep the old small Arena as a second map choice (recommended), or hide it?
-5. `SIM_VERSION`: keep 2 with additive goldens for mode 2 (recommended), or bump to 3 for the new mode?
+## 12. Changes from revision 1
+- §0 now records the final decisions (D1–D9); the open options and questions were removed.
+- Item respawn moved to §5 as a future extension with its own versioning plan (`SIM_VERSION` 4, `Ruleset.FORMAT` 2); no switch or dormant field in Phase 3.
+- `SIM_VERSION` 3 adopted, with a migration and replay-compatibility section (§4).
+- Ranking: exact ties share a rank; no third criterion.
+- Map: readability criteria and device validation spelled out; 27 × 33 only as a fallback, with its own ref.
+- Small Arena: explicitly Phase 2.2-exact (mode, bots, HUD, results), with dedicated tests.

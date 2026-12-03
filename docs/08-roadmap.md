@@ -44,7 +44,7 @@ Each phase has a single goal, a deliverable you can run, and exit criteria. Phas
 * **Exit:** Classic playable on an Android device at 60 FPS with hand-made mazes; input-to-intent ≤ 1 frame; internal playtest sign-off on controls feel.
 
 ### Phase 3 — Arena `large_timed` (design: `phase3-design.md`, not started)
-* New mode id 2: exactly 180 s, no early end on an empty maze, ranking by score then items collected, dedicated 29 × 37 Arena map for up to 8 players, timer + live leaderboard + results UI; Classic and the Phase 2 Arena unchanged; existing golden hashes unchanged.
+* New mode id 2 (Large Arena): exactly 180 s, no early end on an empty maze, ranking by score then items collected (exact ties share a rank), dedicated 29 × 37 map without scrolling (27 × 33 fallback) for up to 8 players, timer + live leaderboard + results UI. Item respawn designed as a future extension, off and not implemented. `SIM_VERSION` 3, with the `SIM_VERSION` 2 golden hashes and replays still valid. Classic and the Small Arena keep their Phase 2.2 behaviour exactly.
 * **Exit:** acceptance criteria of `phase3-design.md` §5 met, including the device run.
 
 ### Phase 3b — Procedural levels & difficulty (was Phase 3; moved after the Arena re-scope)
