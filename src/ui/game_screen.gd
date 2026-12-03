@@ -34,6 +34,10 @@ var _new_best := false
 var _done := false
 var _synthetic_t := 0.0
 var _synthetic_n := 0
+## Performance-test swipe pipeline: injected -> recognised by SwipeInput
+## (session.inputs_applied counts those that reached a tick).
+var swipes_injected := 0
+var swipes_recognized := 0
 
 
 func _ready() -> void:
@@ -148,20 +152,32 @@ func _process(delta: float) -> void:
 		probe.frame(delta, session, n)
 		if probe.measured_seconds() >= bench_seconds:
 			_done = true
-			finished.emit(probe.summary())
+			var sm := probe.summary()
+			sm["swipes_injected"] = swipes_injected
+			sm["swipes_recognized"] = swipes_recognized
+			finished.emit(sm)
 
 
 ## Performance test: a synthetic swipe every 0.4 s through the real input
 ## pipeline (Input -> SwipeInput -> GameSession), to measure swipe-to-tick
 ## latency on the device. The autopilot still steers.
+##
+## Input.parse_input_event takes window (screen) coordinates, like a real
+## finger. On a phone the window is larger than the 720-wide canvas, so the
+## points are mapped through the viewport's final transform; without that the
+## drag shrank below the swipe threshold and no swipe was recognised.
 func _synthetic_swipe(delta: float) -> void:
 	_synthetic_t += delta
 	if _synthetic_t < 0.4:
 		return
 	_synthetic_t = 0.0
 	_synthetic_n += 1
-	var at := get_viewport_rect().size * Vector2(0.5, 0.4)
-	var v := Vector2.from_angle(_synthetic_n * PI / 2.0) * swipe.threshold_px() * 1.5
+	var xf := get_viewport().get_final_transform()
+	var at_c := get_viewport_rect().size * Vector2(0.5, 0.4)
+	var v_c := Vector2.from_angle(_synthetic_n * PI / 2.0) * swipe.threshold_px() * 1.5
+	var at := xf * at_c
+	var v := xf * (at_c + v_c) - at
+	swipes_injected += 1
 	var down := InputEventScreenTouch.new()
 	down.index = 0
 	down.position = at
@@ -180,6 +196,7 @@ func _synthetic_swipe(delta: float) -> void:
 
 
 func _on_swipe(d: int) -> void:
+	swipes_recognized += 1
 	session.push_dir(d)
 	if _last_touch.x >= 0.0:
 		touch_fx.ring(_last_touch, Palette.ACCENT, 1.0, 0.25)

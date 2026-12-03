@@ -1,6 +1,6 @@
 # Phase 2 device-testing checklist
 
-Build: `pacman-arena-phase2-debug.apk`, version 0.2.0-phase2 (code 3).
+Build: `pacman-arena-phase2-debug.apk`, version 0.2.1-phase2 (code 4).
 Target: Xiaomi 2312DRA50G, Android 16.
 Before you start:
 - charge the phone above 50 %;
@@ -14,7 +14,7 @@ Report each item as **pass**, **fail** (with what happened) or **skipped**. The 
 | # | Step | Expected |
 |---|---|---|
 | 1.1 | Main menu → **Performance test**. Keep the screen on and do not touch it (about 1 min 40 s). | It runs Classic solo, then Arena 1 + 7, then shows **PERFORMANCE: PASS** |
-| 1.2 | Paste the report (it is copied to the clipboard) | `fps_avg` ≥ 57 and `frame_ms_p95` ≤ 20 in both runs; `swipes_measured` > 0 |
+| 1.2 | Paste the report (it is copied to the clipboard) | `fps_avg` ≥ 57 and `frame_ms_p95` ≤ 20 in both runs; `swipe_check_pass: true` (every injected swipe recognised; the result screen shows one swipe line per run) |
 | 1.3 | Play Classic for 2 min with the FPS overlay on | FPS stays at about 60; no visible hitches when pellets, power orbs or deaths happen |
 | 1.4 | Start the Performance test again and press **Back** during the run | It returns to the main menu |
 
@@ -66,6 +66,8 @@ Settings → Controls: **Swipe + D-pad**.
 | 5.7 | Sound and vibration on/off in Settings | Sound effects play / stop; the phone vibrates on death only when enabled |
 
 ## 6. Battery usage and stability
+Detailed procedure (phone-only and adb variants): [`phase2-battery-stability.md`](phase2-battery-stability.md).
+
 | # | Step | Expected |
 |---|---|---|
 | 6.1 | Note the battery %, play Classic continuously for **10 min** (brightness ~50 %), note the battery % again | Report the drop (rough target: ≤ 3 % per 10 min) and whether the phone gets warm |

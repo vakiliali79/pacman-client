@@ -4,9 +4,11 @@ Branch `ccr-164bdcad-2r3scs` in both repositories; nothing merged to main,
 nothing deployed. GitHub Actions is still blocked by the billing lock, so all
 results come from local runs in the build container.
 
-**Open item: the 60 FPS measurement on the Xiaomi 2312DRA50G.** No phone or
-computer is attached to this environment. The APK contains an automated
-**Performance test** (main menu) and `tools/android/run_perf_test.sh`; see §5.
+**60 FPS on the Xiaomi 2312DRA50G: PASS** (Adreno 710, Android 16). Classic
+59.7 FPS, Arena 1 + 7 59.9 FPS, frame p95 16.67 ms in both; see §5. The swipe
+counts in that run were wrong because of a performance-test instrumentation bug,
+now fixed (§8). Still open: the battery, 20–30 min stability and manual
+checklist results from the phone.
 
 The simulation core is **unchanged**: `SIM_VERSION` is still 2, the golden
 hashes (`sim_v2.json`) are identical, the 1 000-seed invariant fuzz is clean
@@ -75,7 +77,14 @@ The FPS values visible in the overlay screenshot come from software OpenGL (llvm
 
 ### Real device (Xiaomi 2312DRA50G)
 
-**Not measured yet** (no device attached). To measure: main menu → **Performance test** (about 1 min 40 s; report copied to the clipboard), or `tools/android/run_perf_test.sh`. Pass: ≥ 57 FPS average and frame p95 ≤ 20 ms in both runs.
+In-app **Performance test**, 45 s per run, build 0.2.0-phase2 (SHA-256 `36279312…5f52`). Results reported by the project owner; saved in `results/phase2/perf_Xiaomi_2312DRA50G.md`. Pass: ≥ 57 FPS average and frame p95 ≤ 20 ms in both runs.
+
+| Run | FPS avg | Frame p95 | Frames > 25 ms | Verdict | Swipes measured |
+|---|---|---|---|---|---|
+| Classic solo | **59.7** | 16.67 ms | 0.15 % | **PASS** | 3 (instrumentation bug, §8) |
+| Arena 1 + 7 | **59.9** | 16.67 ms | 0 % | **PASS** | 0 (instrumentation bug, §8) |
+
+Both runs hold the display's 60 Hz with p95 exactly one vsync interval. The rendering work (draw-call batching, maze cached to a texture, MultiMesh pellets) is sufficient on the Adreno 710, and Arena with 8 players is no slower than Classic.
 
 ### Build container (not device data)
 
@@ -108,18 +117,18 @@ Simulation cost is unchanged from Phase 1 (golden hashes identical); on the Xiao
 
 ## 6. Remaining issues
 
-1. **60 FPS on the Xiaomi is unverified** until the performance test is run there.
+1. ~~60 FPS on the Xiaomi~~: **verified**, 59.7 / 59.9 FPS (§5). Swipe-to-tick latency on the device still has to be measured with the fixed build 0.2.1-phase2.
 2. The bots (`SimpleBot`) are weak: the autopilot loses a Classic game in ~37 s on average, so AI rivals are easy to beat on Normal and Hard. Real AI is Phase 4.
 3. CI is still blocked; the new CI steps (UI flow, perf smoke) have never run on GitHub.
 4. Only two hand-made mazes; procedural levels are Phase 3.
-5. Battery drain over 10 minutes is not measured (needs the phone).
+5. Battery drain and the 20–30 min stability session are not measured yet; steps in [`phase2-battery-stability.md`](phase2-battery-stability.md).
 6. The touch latency measured is engine-side (event → tick); digitizer latency is not included. Touch on a real screen has been checked only through synthetic events since the routing fix; please confirm swipe and D-pad on the phone.
 7. The APK is a 57.8 MB debug build with two ABIs; a release build will be smaller.
 8. No tutorial or first-run screen yet; no music (sound effects only).
 
 ## 7. Final verification (before the device test)
 
-Status: **ready for the real-device test**. Phase 2 stays open until the Xiaomi results come back. Phase 3 has not started.
+Status at that point: ready for the real-device test (build 0.2.0-phase2). The device results are in §5 and the follow-up in §8. Phase 3 has not started.
 
 ### APK
 | Check | Result |
@@ -155,3 +164,53 @@ Each of 1–3 has a UI-flow check. Simulation code is untouched: golden hashes a
 
 ### Device testing
 See [`phase2-device-checklist.md`](phase2-device-checklist.md). It covers the 60 FPS test, swipes, D-pad, pause/background, Classic and Arena, battery and stability.
+
+## 8. Device follow-up: swipe instrumentation (build 0.2.1-phase2)
+
+### Why Arena measured 0 swipes
+The Performance test drives its own synthetic swipes every 0.4 s through the real input path (`Input.parse_input_event` → `SwipeInput` → `GameSession`). Its numbers come from those swipes, not from the player.
+
+`Input.parse_input_event` takes **window (screen) coordinates**, like a real finger, but the test built its touches in **canvas coordinates** (the 720-wide game canvas). On the build container's 720 × 1280 Xvfb window the two are the same, so the bug did not show.
+
+On the Xiaomi:
+- The window is 1220 px wide, so the engine shrank every injected drag by 720 / 1220 = 0.59.
+- The drag was 1.5 × the swipe threshold. After shrinking it reached only **0.89 × the threshold**, so `SwipeInput` recognised **none of them, in either mode**.
+- The 3 swipes counted in Classic were not synthetic; they were most likely real finger contacts during the run.
+
+Real swipes are not affected, because Android reports finger positions in window coordinates and the engine maps them to the canvas. Gameplay, input handling and the simulation core are unchanged.
+
+### Fix
+- `GameScreen._synthetic_swipe` maps the injected points through `get_viewport().get_final_transform()` (canvas → window), the same transform the engine applies to real touches.
+- The test now reports each stage per run:
+  - `swipes_injected`;
+  - `swipes_recognized` (by `SwipeInput`);
+  - `swipes_measured` (applied on a tick);
+  - `swipe_check_pass`, plus a run-level `swipe_check_pass`.
+- The check passes when every injected swipe is recognised and at least 70 % reach a tick. Swipes during READY or the level-clear banner merge into the next tick.
+- The check is reported separately from the 60 FPS verdict, and the result screen shows a swipe line per run.
+
+### Verification
+| Check | Result |
+|---|---|
+| New UI-flow checks, run at the Xiaomi's 1220 × 2712 window (canvas → window scale 1.694) | **pass** in Classic and Arena (4 injected, 4 recognised, ≥ 3 applied) |
+| Same checks with the old injection code | **fail** in both modes: 4 injected, **0 recognised**, 0 applied. This reproduces the device result |
+| Perf test at 1220 × 2712, 30 s per run, Xvfb (`results/phase2/swipe_check_xvfb_1220x2712.json`) | Classic 80 / 80 / 78 (injected / recognised / applied), 12.3 ms avg; Arena 80 / 80 / 78, 11.9 ms avg. Max ~310 ms = swipes held during READY. The 48–50 FPS there is llvmpipe software rendering of a 3.3 MP window, **not device data** |
+| `tests/run_tests.gd` | **93 / 93 pass** |
+| UI flow | **PASS**, 26 checks headless (the 24 earlier checks + 2 new); 27 under Xvfb with screenshots (adds the landscape check) |
+
+### Build 0.2.1-phase2
+| Check | Result |
+|---|---|
+| File | `pacman-arena-phase2-debug.apk`, 57 814 854 bytes |
+| SHA-256 | `f96bb75e3d6bea49b1dade0ac8835ecd24bd6e42f480dfdd8545e6d9be9e13ea` |
+| Version | 0.2.1-phase2, versionCode 4: installs over 0.2.0-phase2 |
+| ABIs / alignment | `arm64-v8a` + `armeabi-v7a`; `zipalign -c -P 16` OK |
+| Signing | v2 + v3, same debug certificate (SHA-256 `7795715557994a093cc15634a439baef6fbea184323c505cb80b551464a8f0cb`) |
+| Permissions | VIBRATE only |
+
+Changed since 0.2.0-phase2: only the Performance test's synthetic swipes and its report. The game itself plays the same.
+
+### Still to do on the device
+1. Re-run **Performance test** on 0.2.1-phase2 and paste the report. Expected: `swipe_check_pass: true` in both runs, about 110–120 swipes injected and recognised per 45 s run, and FPS unchanged.
+2. The battery and 20–30 min stability steps in [`phase2-battery-stability.md`](phase2-battery-stability.md).
+3. The manual items of [`phase2-device-checklist.md`](phase2-device-checklist.md) (swipe, D-pad, pause/background, gameplay).

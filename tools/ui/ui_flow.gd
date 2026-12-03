@@ -260,6 +260,30 @@ func _run() -> void:
 	_check(gs.session.phase == GameSession.Phase.GAME_OVER, "arena match over")
 	await _shot("12_arena_results")
 	GameSettings.show_fps = false
+	# --- performance-test swipe instrumentation, both modes. The window here is
+	# not the 720-wide canvas size (as on a phone), which is what broke it.
+	var old_size := root.get_window().size
+	root.get_window().size = Vector2i(1220, 2712)   # Xiaomi 2312DRA50G: window wider than the canvas
+	await _frames(3)
+	print("UI_FLOW bench window %s, canvas->window scale %.3f" % [root.get_window().size, root.get_final_transform().get_scale().x])
+	for bench: GameSetup in [GameSetup.classic(Difficulty.NORMAL), GameSetup.arena(Difficulty.NORMAL, 7)]:
+		bench.seed = 5
+		await _clear_root()
+		gs = load("res://scenes/game.tscn").instantiate()
+		gs.setup = bench
+		gs.bench_seconds = 600.0
+		root.add_child(gs)
+		gs.session.advance(GameSession.READY_SECONDS + 0.01)
+		for k in 3000:
+			await _frames(1)
+			if gs.swipes_injected >= 4:
+				break
+		await _frames(3)
+		var mode_name := "classic" if bench.mode == MatchConfig.MODE_CLASSIC else "arena"
+		_check(gs.swipes_injected >= 4 and gs.swipes_recognized == gs.swipes_injected and gs.session.inputs_applied >= gs.swipes_recognized - 1,
+				"perf-test swipes recognised and applied in %s (%d injected, %d recognised, %d applied)" % [mode_name, gs.swipes_injected, gs.swipes_recognized, gs.session.inputs_applied])
+	root.get_window().size = old_size
+	await _frames(3)
 	# --- landscape
 	if shots != "":
 		root.get_window().size = Vector2i(1280, 720)
