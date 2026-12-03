@@ -69,7 +69,7 @@ The FPS values visible in the overlay screenshot come from software OpenGL (llvm
 
 ## 4. APK
 
-`build/android/pacman-arena-phase2-debug.apk` (attached to the report message and to the GitHub pre-release `phase2-device-test-1`; not committed): 57.8 MB, debug-signed, `arm64-v8a` + `armeabi-v7a`, package `dev.codename.pacmanarena.proto`, version 0.2.0-phase2 (code 3), permissions: VIBRATE only. Build: `godot --headless --export-debug "Android" build/android/pacman-arena-phase2-debug.apk`.
+`build/android/pacman-arena-phase2-debug.apk` (delivered as a file in the Claude conversation; not committed, check it against the SHA-256 in §7): 57.8 MB, debug-signed, `arm64-v8a` + `armeabi-v7a`, package `dev.codename.pacmanarena.proto`, version 0.2.0-phase2 (code 3), permissions: VIBRATE only. Build: `godot --headless --export-debug "Android" build/android/pacman-arena-phase2-debug.apk`.
 
 ## 5. Performance
 
