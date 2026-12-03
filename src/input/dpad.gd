@@ -7,6 +7,9 @@ extends Control
 signal held(dir: int)
 
 var dir := Dir.NONE
+## Off while a menu is open, so taps reach its buttons (this reads touches
+## in _input, before the GUI).
+var enabled := true: set = set_enabled
 var _finger := -1
 
 
@@ -17,11 +20,12 @@ func _init() -> void:
 
 
 func _input(event: InputEvent) -> void:
-	if not is_visible_in_tree():
+	if not enabled or not is_visible_in_tree():
 		return
 	if event is InputEventScreenTouch:
 		var local: Vector2 = event.position - global_position
-		if event.pressed and _finger < 0 and Rect2(Vector2.ZERO, size).has_point(local):
+		# a press on the tracked finger means its release was lost (app switch)
+		if event.pressed and (_finger < 0 or event.index == _finger) and Rect2(Vector2.ZERO, size).has_point(local):
 			_finger = event.index
 			_set_dir(dir_for(local))
 			get_viewport().set_input_as_handled()
@@ -42,6 +46,18 @@ func dir_for(local: Vector2) -> int:
 	if absf(v.x) > absf(v.y):
 		return Dir.RIGHT if v.x > 0 else Dir.LEFT
 	return Dir.DOWN if v.y > 0 else Dir.UP
+
+
+func set_enabled(on: bool) -> void:
+	enabled = on
+	if not on:
+		release()
+
+
+## Lets go of any held direction (menu opened, app in the background).
+func release() -> void:
+	_finger = -1
+	_set_dir(Dir.NONE)
 
 
 func _set_dir(d: int) -> void:

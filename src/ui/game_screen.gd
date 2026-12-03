@@ -200,7 +200,13 @@ func _on_ticked(events: Array[SimEvent]) -> void:
 func _on_phase(p: int) -> void:
 	var level_no := session.sim.state.level_index + 1
 	# battery: while paused or on the game-over screen, render only on change
-	OS.low_processor_usage_mode = (p == GameSession.Phase.PAUSED or p == GameSession.Phase.GAME_OVER) and bench_seconds <= 0.0
+	var menu := p == GameSession.Phase.PAUSED or p == GameSession.Phase.GAME_OVER
+	OS.low_processor_usage_mode = menu and bench_seconds <= 0.0
+	# a menu is open: the D-pad lets go (no held direction after resume) and
+	# stops reading touches so the menu buttons get them
+	dpad.enabled = not menu
+	# keep the screen awake only while playing; menus may let it sleep
+	DisplayServer.screen_set_keep_on(not menu or bench_seconds > 0.0)
 	match p:
 		GameSession.Phase.READY:
 			overlay.show_banner([["READY", 72, Palette.GOLD], ["LEVEL %d" % level_no, 34, Palette.TEXT]])
@@ -281,10 +287,9 @@ func _toggle_sound() -> void:
 
 func _restart() -> void:
 	session.restart()
-	view.bind(session)
+	view.bind(session)   # restart() already announced READY (phase_changed)
 	_new_best = false
 	_layout()
-	_on_phase(session.phase)
 
 
 func _to_menu() -> void:
@@ -296,10 +301,15 @@ func _to_menu() -> void:
 func _notification(what: int) -> void:
 	match what:
 		NOTIFICATION_APPLICATION_FOCUS_OUT, NOTIFICATION_APPLICATION_PAUSED:
+			swipe.reset()
 			if bench_seconds <= 0.0 and session != null:
 				session.pause()
 		NOTIFICATION_WM_GO_BACK_REQUEST:
-			if session != null:
+			if session == null or bench_seconds > 0.0:
+				return   # the performance test handles Back itself
+			if session.phase == GameSession.Phase.GAME_OVER:
+				_to_menu()
+			else:
 				_toggle_pause()
 
 

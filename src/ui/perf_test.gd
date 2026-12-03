@@ -32,6 +32,11 @@ func _ready() -> void:
 	_next()
 
 
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_WM_GO_BACK_REQUEST:
+		get_tree().change_scene_to_file("res://scenes/main_menu.tscn")   # abort
+
+
 func _next() -> void:
 	if _index >= _runs.size():
 		_finish()

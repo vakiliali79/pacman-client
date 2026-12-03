@@ -126,8 +126,12 @@ func _start(setup: GameSetup) -> void:
 
 
 func _notification(what: int) -> void:
-	if what == NOTIFICATION_WM_GO_BACK_REQUEST and _root.get_child_count() > 0 and not (_root.get_child(0) is MenuLogo):
+	if what != NOTIFICATION_WM_GO_BACK_REQUEST:
+		return
+	if _root.get_child_count() > 0 and not (_root.get_child(0) is MenuLogo):
 		_back()
+	else:
+		get_tree().quit()   # Back on the main menu leaves the app
 
 
 ## Runs the device test plan without UI and quits (exported builds on desktop

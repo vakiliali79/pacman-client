@@ -5,7 +5,7 @@
 Godot 4 project for the Android client **and** the headless Arena Server (shared deterministic simulation core).
 Backend (Nakama, PostgreSQL, deployment): [pacman-backend](https://github.com/vakiliali79/pacman-backend).
 
-**Status: Phase 2 implemented — playable offline Classic and Arena vs AI on top of the unchanged sim v2 core; the 60 FPS run on the test phone is pending — see [docs/phase2-report.md](docs/phase2-report.md).** Phase 1 (approved, real-device run passed): [docs/phase1-report.md](docs/phase1-report.md). Phase 0: [docs/phase0-report.md](docs/phase0-report.md). GitHub Actions is blocked by an account billing lock; all results come from local runs.
+**Status: Phase 2 implemented — playable offline Classic and Arena vs AI on top of the unchanged sim v2 core; the 60 FPS run on the test phone is pending — see [docs/phase2-report.md](docs/phase2-report.md) and the [device checklist](docs/phase2-device-checklist.md).** Phase 1 (approved, real-device run passed): [docs/phase1-report.md](docs/phase1-report.md). Phase 0: [docs/phase0-report.md](docs/phase0-report.md). GitHub Actions is blocked by an account billing lock; all results come from local runs.
 
 ![Classic gameplay](docs/images/phase2/05_classic_power_up.png)
 

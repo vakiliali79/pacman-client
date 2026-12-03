@@ -61,7 +61,7 @@ The FPS values visible in the overlay screenshot come from software OpenGL (llvm
 | New: `level_catalog_test` (4) | mazes well-formed (no dead ends, items reachable, tunnel, bonus), set alternates, Normal = default ruleset, verifier presets |
 | New: `game_session_test` (12) | same hashes at 60 Hz, 30 Hz, 144/90 Hz and jittery 4–63 ms frames (with and without scripted human input); ready; catch-up cap; pause/resume (no ticks, state and interpolation frozen, READY restored); restart (same seed = identical state; new seed); abandoned run saved; 4 level transitions with level-clear screens and alternating mazes; game over (replay verifies, END_LIVES); Arena full matches with 1 and 7 AI × 3 difficulties (everyone scores, replays verify); Classic with 3 rivals; held D-pad vs swipe input; 30-minute session with 49 game-overs and restarts (54 000 ticks, object count 1 756 → 1 756) |
 | New: `view_input_test` (9) | straight / late-corner / reversal / tunnel / teleport interpolation, swipe threshold and multi-turn swipes, D-pad sectors and dead zone, HUD number format, sound synthesis |
-| UI flow (`tools/ui/ui_flow.gd`) | **PASS**, 22 checks under Xvfb (21 headless, where the landscape check is skipped), 0 engine/script errors: menus, ready, play, real touch swipes in four directions (registered before the tick, applied on the next tick), D-pad press and release by a second finger, pause, resume, restart, level clear → next level, game over → play again, Arena 1+7 to results, landscape layout |
+| UI flow (`tools/ui/ui_flow.gd`) | **PASS**, 25 checks under Xvfb with screenshots (24 otherwise), 0 engine/script errors: menus, ready, play, real touch swipes in four directions (registered before the tick, applied on the next tick), D-pad press and release by a second finger, pause releases a held D-pad, D-pad ignores touches under a menu, pause, resume, restart, level clear → next level, game over → play again, Arena 1+7 to results, landscape layout |
 | Invariant fuzz, 1 000 seeds, x86_64 | **0 violations** (550 800 ticks) |
 | Exported pack (= APK scripts), device-test plan | x86_64 **pass**; ARM64 (qemu) **pass** (determinism vs `sim_v2.json`, replays, 50 fuzz seeds) |
 | Go (`go vet`, `go test`) | pass (no backend code change) |
@@ -69,7 +69,7 @@ The FPS values visible in the overlay screenshot come from software OpenGL (llvm
 
 ## 4. APK
 
-`build/android/pacman-arena-phase2-debug.apk` (attached to the report message; not committed): 57.8 MB, debug-signed, `arm64-v8a` + `armeabi-v7a`, package `dev.codename.pacmanarena.proto`, version 0.2.0-phase2 (code 3), permissions: VIBRATE only. Build: `godot --headless --export-debug "Android" build/android/pacman-arena-phase2-debug.apk`.
+`build/android/pacman-arena-phase2-debug.apk` (attached to the report message and to the GitHub pre-release `phase2-device-test-1`; not committed): 57.8 MB, debug-signed, `arm64-v8a` + `armeabi-v7a`, package `dev.codename.pacmanarena.proto`, version 0.2.0-phase2 (code 3), permissions: VIBRATE only. Build: `godot --headless --export-debug "Android" build/android/pacman-arena-phase2-debug.apk`.
 
 ## 5. Performance
 
@@ -116,3 +116,42 @@ Simulation cost is unchanged from Phase 1 (golden hashes identical); on the Xiao
 6. The touch latency measured is engine-side (event → tick); digitizer latency is not included. Touch on a real screen has been checked only through synthetic events since the routing fix; please confirm swipe and D-pad on the phone.
 7. The APK is a 57.8 MB debug build with two ABIs; a release build will be smaller.
 8. No tutorial or first-run screen yet; no music (sound effects only).
+
+## 7. Final verification (before the device test)
+
+Status: **ready for the real-device test**. Phase 2 stays open until the Xiaomi results come back. Phase 3 has not started.
+
+### APK
+| Check | Result |
+|---|---|
+| File | `pacman-arena-phase2-debug.apk`, 57 814 854 bytes |
+| SHA-256 | `36279312aeef0c8f9d50ffcd5c52546a322287f40697529e09c6836a92e75f52` |
+| Package / version | `dev.codename.pacmanarena.proto`, 0.2.0-phase2, versionCode 3 (Phase 1 was 2, so this installs as an update) |
+| SDK | minSdk 24, targetSdk 36 (Android 16) |
+| ABIs | `arm64-v8a` (Xiaomi 2312DRA50G) + `armeabi-v7a` |
+| 16 KB page support | native libraries are aligned to 0x4000; `zipalign -c -P 16` passes |
+| Signing | APK Signature Scheme v2 + v3, `apksigner verify` passes. Godot debug key, certificate SHA-256 `7795715557994a093cc15634a439baef6fbea184323c505cb80b551464a8f0cb`, the **same key as the Phase 1 APK**, so it updates in place |
+| Permissions | VIBRATE only |
+| Contents | no `docs/`, `tools/` or unit/integration tests inside; the Phase 1 device-test plan and its golden file are included on purpose |
+| Launcher | `GodotAppLauncher` (MAIN/LAUNCHER). Orientation follows the sensor and respects the phone's rotation lock |
+
+### Final code review: fixed
+1. **Menu taps under the D-pad were swallowed.** The D-pad reads raw touches in `_input`, before the GUI, so a pause or game-over button lying over the pad area did not respond. The D-pad is now disabled while a menu is open.
+2. **A held D-pad direction survived a pause**, so the drone kept going after Resume. Opening a menu now releases the pad.
+3. **A lost touch release blocked the next swipe or D-pad press.** On an app switch Android may not send the release; the next touch was then ignored. A new press on the tracked finger is now accepted, and swipe tracking resets when the app loses focus.
+4. **The start sound played twice on restart** (READY was announced twice). Fixed.
+5. **Android Back:** it did nothing on the game-over screen, on the main menu and during the Performance test. Now it goes to the menu, leaves the app, and aborts the test, respectively.
+6. **Battery:** the screen was kept awake on the pause and game-over menus. It is now kept awake only during play.
+
+Each of 1–3 has a UI-flow check. Simulation code is untouched: golden hashes and replays are unchanged.
+
+### Tests after the fixes
+| Suite | Result |
+|---|---|
+| `tests/run_tests.gd` | 93 / 93 pass |
+| UI flow, headless and Xvfb | PASS, 24 checks (25 with screenshots), 0 errors |
+| Perf-test smoke (`--perf-seconds=3 --quit-after-perf`) | exit 0 (pass) |
+| Exported APK | `apksigner verify`, `zipalign -P 16`, `aapt2 dump badging` all OK |
+
+### Device testing
+See [`phase2-device-checklist.md`](phase2-device-checklist.md). It covers the 60 FPS test, swipes, D-pad, pause/background, Classic and Arena, battery and stability.

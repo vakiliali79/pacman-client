@@ -33,7 +33,8 @@ static func dp_to_viewport() -> float:
 
 func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventScreenTouch:
-		if event.pressed and _finger < 0:
+		# a press on the tracked finger means its release was lost (app switch)
+		if event.pressed and (_finger < 0 or event.index == _finger):
 			_finger = event.index
 			_anchor = event.position
 			touched.emit(event.position)
@@ -63,6 +64,11 @@ func feed_drag(pos: Vector2, threshold: float = -1.0) -> int:
 	_anchor = pos
 	direction.emit(d)
 	return d
+
+
+## Forgets the tracked finger (app in the background).
+func reset() -> void:
+	_finger = -1
 
 
 func begin_at(pos: Vector2) -> void:

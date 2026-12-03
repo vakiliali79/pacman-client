@@ -165,6 +165,25 @@ func _run() -> void:
 	Input.parse_input_event(press)
 	await _frames(1)
 	_check(gs.dpad.dir == Dir.NONE, "D-pad release")
+	# pausing with the D-pad held lets go of it, and the D-pad ignores touches
+	# while a menu is open (menu buttons over the pad must get them)
+	press = press.duplicate()
+	press.pressed = true
+	Input.parse_input_event(press)
+	await _frames(1)
+	gs._toggle_pause()
+	await _frames(1)
+	_check(gs.dpad.dir == Dir.NONE and gs.session._held == Dir.NONE, "pause releases the held D-pad")
+	var up := press.duplicate()
+	up.pressed = false
+	Input.parse_input_event(up)
+	Input.parse_input_event(press)
+	await _frames(1)
+	_check(gs.dpad.dir == Dir.NONE, "D-pad ignores touches under the pause menu")
+	Input.parse_input_event(up)
+	gs._toggle_pause()
+	await _frames(1)
+	_check(gs.session.phase != GameSession.Phase.PAUSED and gs.dpad.enabled, "D-pad active again after resume")
 	var power := func(ev: Array[SimEvent]) -> bool:
 		for e in ev:
 			if e.type == SimEvent.Type.POWER_EATEN:
