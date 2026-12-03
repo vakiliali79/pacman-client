@@ -60,6 +60,29 @@ func _check(cond: bool, what: String) -> void:
 		printerr("UI_FLOW check failed: " + what)
 
 
+## Viewport (canvas) position -> window position, as a real touch reports it.
+func _win(gs: Control, p: Vector2) -> Vector2:
+	return gs.get_viewport().get_final_transform() * p
+
+
+func _touch_swipe(at: Vector2, v: Vector2) -> void:
+	var down := InputEventScreenTouch.new()
+	down.index = 0
+	down.position = at
+	down.pressed = true
+	Input.parse_input_event(down)
+	var drag := InputEventScreenDrag.new()
+	drag.index = 0
+	drag.position = at + v
+	drag.relative = v
+	Input.parse_input_event(drag)
+	var up := InputEventScreenTouch.new()
+	up.index = 0
+	up.position = at + v
+	up.pressed = false
+	Input.parse_input_event(up)
+
+
 func _clear_root() -> void:
 	for c in root.get_children():
 		c.queue_free()
@@ -119,6 +142,29 @@ func _run() -> void:
 	await _shot("04_classic_ready")
 	gs.session.setup.autopilot = false
 	await _skip(gs, 1)
+	# real touch events through the whole input path (Input -> SwipeInput -> session)
+	var at := gs.get_viewport_rect().size * Vector2(0.5, 0.45)
+	var swipes := [Dir.LEFT, Dir.UP, Dir.RIGHT, Dir.DOWN]
+	for d: int in swipes:
+		var before := gs.session.inputs_applied
+		_touch_swipe(_win(gs, at), _win(gs, at + Vector2(Dir.DX[d], Dir.DY[d]) * gs.swipe.threshold_px() * 1.6) - _win(gs, at))
+		await _frames(1)
+		_check(gs.session.requested_dir() == d, "swipe %d registered before the tick" % d)
+		gs.session.step_once()
+		_check(gs.session.inputs_applied == before + 1, "swipe %d applied on the next tick" % d)
+	var dp := _win(gs, gs.dpad.global_position + gs.dpad.size * Vector2(0.5, 0.12))
+	var press := InputEventScreenTouch.new()
+	press.index = 1
+	press.position = dp
+	press.pressed = true
+	Input.parse_input_event(press)
+	await _frames(1)
+	_check(gs.dpad.dir == Dir.UP and gs.session.requested_dir() == Dir.UP, "D-pad press held")
+	press = press.duplicate()
+	press.pressed = false
+	Input.parse_input_event(press)
+	await _frames(1)
+	_check(gs.dpad.dir == Dir.NONE, "D-pad release")
 	var power := func(ev: Array[SimEvent]) -> bool:
 		for e in ev:
 			if e.type == SimEvent.Type.POWER_EATEN:

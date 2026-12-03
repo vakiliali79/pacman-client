@@ -40,6 +40,9 @@ func _ready() -> void:
 	GameSettings.load_settings()
 	theme = UiTheme.get_theme()
 	set_anchors_preset(Control.PRESET_FULL_RECT)
+	# Touches on the playfield must reach SwipeInput (_unhandled_input); a
+	# full-screen Control with the default STOP filter would swallow them.
+	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	if setup == null:
 		setup = next_setup if next_setup != null else GameSetup.classic(GameSettings.difficulty, GameSettings.classic_rivals)
 	if bench_seconds > 0.0:

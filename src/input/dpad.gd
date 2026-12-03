@@ -11,21 +11,27 @@ var _finger := -1
 
 
 func _init() -> void:
-	mouse_filter = Control.MOUSE_FILTER_STOP
+	# Raw touches are read in _input (any finger); the emulated mouse events
+	# the GUI would get only cover the first finger.
+	mouse_filter = Control.MOUSE_FILTER_IGNORE
 
 
-func _gui_input(event: InputEvent) -> void:
+func _input(event: InputEvent) -> void:
+	if not is_visible_in_tree():
+		return
 	if event is InputEventScreenTouch:
-		if event.pressed and _finger < 0:
+		var local: Vector2 = event.position - global_position
+		if event.pressed and _finger < 0 and Rect2(Vector2.ZERO, size).has_point(local):
 			_finger = event.index
-			_set_dir(dir_for(event.position))
+			_set_dir(dir_for(local))
+			get_viewport().set_input_as_handled()
 		elif not event.pressed and event.index == _finger:
 			_finger = -1
 			_set_dir(Dir.NONE)
-		accept_event()
+			get_viewport().set_input_as_handled()
 	elif event is InputEventScreenDrag and event.index == _finger:
-		_set_dir(dir_for(event.position))
-		accept_event()
+		_set_dir(dir_for(event.position - global_position))
+		get_viewport().set_input_as_handled()
 
 
 ## Direction for a point in local coordinates (dead zone in the middle).

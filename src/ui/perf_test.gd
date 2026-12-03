@@ -20,6 +20,7 @@ func _ready() -> void:
 	theme = UiTheme.get_theme()
 	OS.low_processor_usage_mode = false
 	set_anchors_preset(Control.PRESET_FULL_RECT)
+	mouse_filter = Control.MOUSE_FILTER_IGNORE   # let swipes through to the game screen
 	var seconds := -1.0
 	for a in OS.get_cmdline_user_args():
 		if a.begins_with("--perf-seconds="):
