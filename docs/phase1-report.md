@@ -5,11 +5,10 @@ GitHub Actions is **blocked by an account billing lock** (jobs are refused
 before they start), so every result below comes from local runs in the build
 container. Nothing was deployed to any server.
 
-**Open item: the real Android device run.** No phone could be attached to
-this environment (no computer was connected and there is no KVM for an
-emulator). The APK, the on-device test screen and an adb script are ready;
-see §4 and `android-device-testing.md`. Phase 1 is complete except for that
-run.
+**Update (Phase 1 approved):** the real-device run **passed** on a Xiaomi
+2312DRA50G (ARM64, Android 16), as reported by the project owner; see
+`results/phase1/device_Xiaomi_2312DRA50G.md`. The per-stage JSON was not
+attached, so device benchmark numbers are not recorded.
 
 ## 1. Implemented
 
@@ -66,7 +65,7 @@ Fuzzer validation: planted bugs were caught (score change without event: seed 3;
 
 ## 4. Real Android device results
 
-**Not available yet.** Ready to run:
+**Passed** on Xiaomi 2312DRA50G (ARM64, Android 16), user-reported (no JSON attached). How it was run:
 * APK `build/android/pacman-arena-phase1-debug.apk` (built from this commit; build steps in `android-device-testing.md`).
 * Phone only: install → **Device tests** → **Quick**; the JSON report is copied to the clipboard.
 * With adb: `tools/android/run_device_tests.sh` saves `results/phase1/device_<model>.json`.

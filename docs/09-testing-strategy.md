@@ -21,12 +21,14 @@ Status: **Revised after architecture review (change D); updated in Phase 1** —
 | Gameplay statistics | Bot play-throughs per band; clear-rate windows; AI tournament | headless sim | nightly |
 | Property / fuzz | `InvariantFuzz`: per seed a random mode, level, player/ghost count, controller mix and (1 in 3) perturbed ruleset; invariants I1–I10 checked every tick (see `src/diagnostics/invariant_fuzz.gd`) | `tools/fuzz/run_parallel.py` (10 000 seeds), 40 seeds in the unit suite | per push (short), before each SIM_VERSION bump (10 000) |
 | Protocol fuzz | Malformed/truncated/oversized packets to Arena Server → no crash, peer kicked | headless server + fuzz client | nightly |
+| Integration (offline game, Phase 2) | `tests/integration/`: frame-rate independence (same hashes at 30/60/90–144 Hz and jittery frames), ready/pause/resume, restart, level transitions, game over, replay save + verify, AI opponents (Arena 1+1 and 1+7 × three difficulties, Classic with 3 rivals), 30-minute session with restarts (object count stable); `tests/unit/view_input_test.gd` for interpolation, swipe, D-pad | `tests/run_tests.gd` | every push |
+| UI flow / screenshots (Phase 2) | `tools/ui/ui_flow.gd` drives the real scenes (menus, Classic, pause, level clear, game over, Arena 1+7, landscape) and fails on any engine/script error; under Xvfb it saves screenshots and logs draw calls | headless or `xvfb-run` | every push (headless), per milestone (screenshots) |
 | Integration (game) | Headless Arena Server + N headless clients over loopback with link conditioner (latency, jitter, loss) — full match, results match server sim | Godot headless | every push (short), nightly (long) |
 | Integration (backend) | docker-compose Postgres + Nakama + Go module: auth, matchmaking→allocation→ticket, result ingestion idempotency, leaderboard authority, migrations up/down | Go tests + compose in CI | every push |
 | End-to-end | Compose stack + Arena Server + bot clients: queue → play → results → leaderboard | scripted | nightly |
 | Chaos / resilience | Kill/restart client, Arena Server, Nakama, Postgres mid-match; network switch simulation | scripted | weekly + before release |
 | Load | `tools/loadtest`: 200 → 1 000 simulated players; measure tick p99, Nakama latency, DB load | Go load tool | per release candidate |
-| Performance (device) | FPS, frame time p99, tick time, memory, battery drain over 10 min | Godot profiler + in-game perf overlay; device matrix (low/mid/high Android) | per milestone |
+| Performance (device) | FPS, frame time p50/p95/p99, frames > 25 ms, sim step, draw calls, memory: in-app **Performance test** (Classic solo + Arena 1+7 on autopilot, 45 s each, `tools/android/run_perf_test.sh`) and the FPS overlay; battery drain over 10 min still manual | device matrix (low/mid/high Android) | per milestone |
 | UX / playtest | Control feel, readability, difficulty curve, fun | moderated sessions + telemetry | each phase exit |
 | Security | Tampered replays rejected; client cannot write leaderboards/results/stats; expired/forged tickets rejected; RPC rate limits | Go + Godot tests | every push |
 

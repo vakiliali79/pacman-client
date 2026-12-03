@@ -23,7 +23,7 @@ func _ready() -> void:
 	box.add_child(_buttons)
 	_add_button("Quick (200 fuzz seeds)", func() -> void: _run(200))
 	_add_button("Extended (1000)", func() -> void: _run(1000))
-	_add_button("Back", func() -> void: get_tree().change_scene_to_file("res://scenes/launcher.tscn"))
+	_add_button("Back", func() -> void: get_tree().change_scene_to_file("res://scenes/main_menu.tscn"))
 	_log = RichTextLabel.new()
 	_log.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	_log.add_theme_font_size_override("normal_font_size", 22)

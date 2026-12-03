@@ -31,6 +31,8 @@ jobs:
         run: ./godot --headless --path . --import || true
       - name: Unit + determinism tests
         run: ./godot --headless --path . -s tests/run_tests.gd
+      - name: UI flow smoke test
+        run: ./godot --headless --path . -s tools/ui/ui_flow.gd
       - name: Determinism suite output
         run: ./godot --headless --path . -s tools/determinism/run_suite.gd -- determinism_${{ matrix.arch }}.json > /dev/null
       - uses: actions/upload-artifact@v4
@@ -124,9 +126,9 @@ jobs:
         run: |
           ./godot --headless --path . --import || true
           mkdir -p build/android
-          ./godot --headless --path . --export-debug "Android" build/android/pacman-arena-phase1-debug.apk
-          $ANDROID_HOME/build-tools/35.0.1/apksigner verify build/android/pacman-arena-phase1-debug.apk
+          ./godot --headless --path . --export-debug "Android" build/android/pacman-arena-phase2-debug.apk
+          $ANDROID_HOME/build-tools/35.0.1/apksigner verify build/android/pacman-arena-phase2-debug.apk
       - uses: actions/upload-artifact@v4
         with:
           name: android-debug-apk
-          path: build/android/pacman-arena-phase1-debug.apk
+          path: build/android/pacman-arena-phase2-debug.apk

@@ -1,0 +1,214 @@
+extends SceneTree
+## UI flow smoke test + screenshots. Drives the real scenes: main menu, setup
+## and settings screens, Classic (ready, play, power-up, pause, level clear,
+## game over), Arena with 7 AI opponents, landscape layout. Fails on any
+## engine or script error.
+##
+##   xvfb-run -s "-screen 0 720x1280x24" godot --rendering-driver opengl3 \
+##       -s tools/ui/ui_flow.gd -- --shots=docs/images/phase2
+## Headless (no screenshots): godot --headless -s tools/ui/ui_flow.gd
+
+class ErrorCounter extends Logger:
+	var count := 0
+	var last := ""
+
+	func _log_error(function: String, file: String, line: int, code: String, rationale: String,
+			_editor_notify: bool, error_type: int, _script_backtrace: Array[ScriptBacktrace]) -> void:
+		if error_type == ERROR_TYPE_WARNING:
+			return
+		count += 1
+		last = "%s (%s:%d %s)" % [rationale if rationale != "" else code, file, line, function]
+		printerr("UI_FLOW error: " + last)
+
+
+var shots := ""
+var errors := ErrorCounter.new()
+var checks := 0
+var failed := 0
+
+
+func _initialize() -> void:
+	OS.add_logger(errors)
+	for a in OS.get_cmdline_user_args():
+		if a.begins_with("--shots="):
+			shots = a.trim_prefix("--shots=")
+	if shots != "" and DisplayServer.get_name() == "headless":
+		shots = ""
+	if shots != "":
+		DirAccess.make_dir_recursive_absolute(shots)
+	_run()
+
+
+func _frames(n: int) -> void:
+	for i in n:
+		await process_frame
+
+
+func _shot(name: String) -> void:
+	if shots == "":
+		return
+	await _frames(2)
+	var img := root.get_texture().get_image()
+	img.save_png("%s/%s.png" % [shots, name])
+	print("shot %s  draw_calls %d  objects %d" % [name, Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME), Performance.get_monitor(Performance.OBJECT_COUNT)])
+
+
+func _check(cond: bool, what: String) -> void:
+	checks += 1
+	if not cond:
+		failed += 1
+		printerr("UI_FLOW check failed: " + what)
+
+
+func _clear_root() -> void:
+	for c in root.get_children():
+		c.queue_free()
+	await _frames(2)
+
+
+func _game(setup: GameSetup) -> GameScreen:
+	await _clear_root()
+	var gs: GameScreen = load("res://scenes/game.tscn").instantiate()
+	gs.setup = setup
+	root.add_child(gs)
+	await _frames(3)
+	return gs
+
+
+## Fast-forwards the simulation (no rendering in between), then lets the view
+## catch up for a few frames.
+func _skip(gs: GameScreen, ticks: int, until: Callable = Callable()) -> void:
+	var s := gs.session
+	if s.phase == GameSession.Phase.READY:
+		s.advance(GameSession.READY_SECONDS + 0.01)
+	for i in ticks:
+		if s.phase != GameSession.Phase.PLAYING:
+			break
+		var ev := s.step_once()
+		if until.is_valid() and until.call(ev):
+			break
+	await _frames(4)
+
+
+func _run() -> void:
+	var t0 := Time.get_ticks_msec()
+	GameSettings.load_settings()
+	GameSettings.show_fps = false
+	GameSettings.controls = GameSettings.CONTROLS_SWIPE_DPAD
+	GameSettings.sound = true
+	# --- menus
+	var menu: Control = load("res://scenes/main_menu.tscn").instantiate()
+	root.add_child(menu)
+	await _frames(10)
+	await _shot("01_main_menu")
+	menu._show_classic()
+	await _frames(4)
+	await _shot("02_classic_setup")
+	menu._show_settings()
+	await _frames(4)
+	await _shot("03_settings")
+	menu._show_arena()
+	await _frames(4)
+	menu._show_main()
+	await _frames(2)
+	# --- classic: ready, play, power-up, intent arrow, pause
+	var setup := GameSetup.classic(Difficulty.NORMAL)
+	setup.seed = 4242
+	var gs := await _game(setup)
+	_check(gs.session.phase == GameSession.Phase.READY, "starts in READY")
+	await _shot("04_classic_ready")
+	gs.session.setup.autopilot = false
+	await _skip(gs, 1)
+	var power := func(ev: Array[SimEvent]) -> bool:
+		for e in ev:
+			if e.type == SimEvent.Type.POWER_EATEN:
+				return true
+		return false
+	gs.session.controllers[0] = SimpleBot.with_skill(Difficulty.HARD, 9)
+	await _skip(gs, 1800, power)
+	await _skip(gs, 12)
+	await _shot("05_classic_power_up")
+	await _skip(gs, 150)
+	for k in 40:
+		if gs.session.human().alive and gs.session.human().shield_ticks == 0:
+			break
+		await _skip(gs, 10)
+	gs.session.controllers[0] = null
+	gs.session.push_dir(Dir.opposite(gs.session.human().dir) if gs.session.human().dir != Dir.NONE else Dir.UP)
+	await _frames(1)
+	await _shot("06_classic_play_intent")
+	_check(gs.session.sim.state.tick > 100, "simulation advanced")
+	gs._toggle_pause()
+	await _frames(3)
+	_check(gs.session.phase == GameSession.Phase.PAUSED and gs.overlay.menu_open(), "pause menu open")
+	var tick := gs.session.sim.state.tick
+	await _frames(20)
+	_check(gs.session.sim.state.tick == tick, "no ticks while paused")
+	await _shot("07_pause_menu")
+	gs._toggle_pause()
+	await _frames(10)
+	_check(gs.session.phase == GameSession.Phase.PLAYING and gs.session.sim.state.tick > tick, "resumed")
+	gs._restart()
+	await _frames(3)
+	_check(gs.session.sim.state.tick == 0 and gs.session.phase == GameSession.Phase.READY, "restart")
+	# --- level clear (test level set with few items)
+	var mini := GameSetup.classic(Difficulty.EASY)
+	mini.level_ref = LevelCatalog.CLASSIC_MINI
+	mini.autopilot = true
+	mini.seed = 3
+	gs = await _game(mini)
+	var cleared := func(ev: Array[SimEvent]) -> bool:
+		for e in ev:
+			if e.type == SimEvent.Type.LEVEL_CLEARED:
+				return true
+		return false
+	await _skip(gs, 3000, cleared)
+	_check(gs.session.phase == GameSession.Phase.LEVEL_CLEAR, "level clear screen")
+	await _frames(8)
+	await _shot("08_level_clear")
+	await _frames(int(GameSession.LEVEL_CLEAR_SECONDS * 60) + 10)
+	_check(gs.session.phase == GameSession.Phase.PLAYING and gs.session.sim.state.level_index == 1, "next level")
+	await _skip(gs, 40)
+	await _shot("09_level_2_maze_b")
+	# --- game over (idle player on Hard)
+	var idle := GameSetup.classic(Difficulty.HARD)
+	idle.seed = 21
+	gs = await _game(idle)
+	await _skip(gs, 20000)
+	await _frames(6)
+	_check(gs.session.phase == GameSession.Phase.GAME_OVER and gs.overlay.menu_open(), "game over screen")
+	await _shot("10_game_over")
+	gs._restart()
+	await _frames(3)
+	_check(gs.session.phase == GameSession.Phase.READY, "play again")
+	# --- arena with 7 AI opponents, FPS overlay on
+	GameSettings.show_fps = true
+	var arena := GameSetup.arena(Difficulty.NORMAL, 7)
+	arena.seed = 77
+	arena.autopilot = true
+	gs = await _game(arena)
+	await _skip(gs, 900)
+	await _frames(40)
+	await _shot("11_arena_1v7_fps_overlay")
+	await _skip(gs, 6000)
+	await _frames(4)
+	_check(gs.session.phase == GameSession.Phase.GAME_OVER, "arena match over")
+	await _shot("12_arena_results")
+	GameSettings.show_fps = false
+	# --- landscape
+	if shots != "":
+		root.get_window().size = Vector2i(1280, 720)
+		await _frames(4)
+		var land := GameSetup.classic(Difficulty.NORMAL, 3)
+		land.seed = 9
+		land.autopilot = true
+		gs = await _game(land)
+		await _skip(gs, 500)
+		await _frames(10)
+		await _shot("13_landscape_classic_3_rivals")
+		var vp := gs.get_viewport_rect().size
+		_check(vp.x > vp.y and gs.view.position.x >= 260 and gs.view.position.y + gs.view.size.y <= vp.y and gs.view.position.x + gs.view.size.x <= gs.dpad.position.x, "landscape layout: HUD left, maze centre, D-pad right")
+	await _clear_root()
+	print("UI_FLOW %s: %d checks, %d failed, %d errors, %d ms" % [
+		"PASS" if failed == 0 and errors.count == 0 else "FAIL", checks, failed, errors.count, Time.get_ticks_msec() - t0])
+	quit(0 if failed == 0 and errors.count == 0 else 1)

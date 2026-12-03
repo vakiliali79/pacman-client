@@ -154,23 +154,27 @@ The sim returns a list of small immutable `SimEvent`s per tick (`PelletEaten`, `
 
 | Driver | Where | Inputs from | Authority | Notes |
 |--------|-------|-------------|-----------|-------|
-| `LocalSession` | client | `input/` + bot controllers | local | Offline single-player and vs-AI. Records a replay. |
+| `GameSession` (`src/game/`) | client | `input/` + bot controllers | local | Offline Classic and Arena vs AI. Fixed 30 Hz step from a variable frame rate (catch-up capped at 4 ticks/frame), ready / pause / level-clear / game-over flow, restart, replay recording and saving. No Node or rendering access, so it is tested headless. |
 | `ServerMatch` | Arena Server | network input frames + bots | **authoritative** | Many per process. Produces snapshots, events, results. |
 | `OnlineClientSession` | client | local input + server snapshots | none (predicts) | Predicts own pac, interpolates others, reconciles. |
 | `ReplaySession` | client / server verifier | replay file | — | Playback or max-speed verification. |
 
 ## 6. Rendering architecture
 
-* Maze: generated once per level into an `ArrayMesh` (walls as merged rounded-rect outlines) + a single glow shader; no per-tile nodes.
-* Pellets: one `MultiMeshInstance2D`; eaten pellets are hidden by setting the instance transform scale to zero (no re-allocation).
-* Actors: pooled scenes (`PacView`, `GhostView`) bound to sim actor ids; positions interpolated between ticks.
-* Effects: pooled `GPUParticles2D` (Mobile renderer) / `CPUParticles2D` (Compatibility fallback).
-* Camera: fits maze to safe area; for large multiplayer mazes, follows the local pac with smooth zoom.
-* Renderer: **Mobile** by default; **Compatibility** fallback for low-end GPUs. Glow done by shader (cheap) with optional post-process glow on "High".
+Implemented in Phase 2 (`src/view/`), all drawn in code (no image assets):
+
+* **Maze:** `MazeLayer` draws neon outlines of the wall regions (collinear segments merged, rounded inner and outer corners, gate bar) **once per level** into a `SubViewport` (`UPDATE_ONCE`); the game shows that texture, so the maze costs one draw call per frame. *(Planned: `ArrayMesh` + glow shader; the render-to-texture approach gives the same per-frame cost with antialiased lines and no shader.)*
+* **Pellets:** one `MultiMeshInstance2D`; an eaten pellet's instance colour is set to transparent (no re-allocation); rebuilt only on a new level.
+* **Power orbs and bonus:** a small layer redrawn each frame (pulse animation).
+* **Actors:** one `ActorsLayer` canvas item draws all drones and mines, interpolated between ticks by `Interp`: late corners go through the tile centre, reversals are straight, tunnel exits slide out of one edge and in at the other (the view clips to the maze), respawns snap.
+* **Effects:** `FxLayer`, a CPU particle/ring/pop-up list (max 256 particles), drawn only while something is alive.
+* **Layout:** whole-pixel tile size fitted to the display safe area; portrait = HUD on top, D-pad below; landscape = HUD left, D-pad right.
+* **Renderer:** **Compatibility (OpenGL ES 3)** for both desktop and mobile. *(Changed in Phase 2 from Mobile/Vulkan: the game is purely 2D, Compatibility has lower per-frame overhead on phones, runs on GLES3-only devices, and is what the Xvfb screenshot/smoke pipeline renders with.)*
+* **Frame pacing:** `max_fps = 60`, V-Sync on; menus use low-processor mode (redraw only on change); the screen-keep-on flag is set only during play.
 
 ## 7. Input architecture
 
-`TouchInputRouter` → recognisers (`SwipeRecognizer`, `VirtualDpad`, `KeyboardGamepad`) → `InputIntent(dir)` → active session. The router tags intents with the current local tick. Swipes are recognised on movement threshold (not on release) to cut latency. Haptics through `Input.vibrate_handheld` (setting-controlled).
+`SwipeInput` (whole screen, `_unhandled_input`) emits a direction as soon as the finger has moved a threshold in **density-independent pixels** (7/11/16 dp for high/medium/low sensitivity), re-anchoring so several turns fit in one touch; keyboard arrows/WASD on desktop. `DPad` (optional, GUI control) follows the finger's angle from its centre and reports a **held** direction. Both feed `GameSession`: `push_dir()` (one-shot) and `set_held()` (re-sent every tick while held). The intent is applied on the **next simulation tick** (on average half a tick, ≤ 33 ms); a chevron ahead of the player shows the requested turn in the same frame as the touch. The overlay reports the measured input-to-tick latency. Haptics through `Input.vibrate_handheld` (setting-controlled, on death only).
 
 ## 8. Networking architecture (summary)
 

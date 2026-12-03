@@ -1,10 +1,10 @@
 extends SceneTree
 ## Headless test runner:
 ##   godot --headless --path . -s tests/run_tests.gd [-- filter]
-## Discovers tests/unit/*_test.gd and tests/determinism/*_test.gd.
+## Discovers *_test.gd in tests/unit, tests/integration and tests/determinism.
 ## Exit code 0 = all passed.
 
-const DIRS := ["res://tests/unit", "res://tests/determinism"]
+const DIRS := ["res://tests/unit", "res://tests/integration", "res://tests/determinism"]
 
 
 ## Counts engine and script errors so a test that hits a runtime error fails

@@ -95,12 +95,15 @@ pacman-client/
 │   ├── soak/ (bot-only long runs)
 │   └── run_tests.gd / run_sweep.gd # CLI entry points for CI
 ├── tools/                          # fuzz/ (invariant fuzzer runners), android/ (adb device-test script), device/ (desktop device-test runner), bench/
-│                                   # (src/diagnostics/ holds DeterminismSuite, InvariantFuzz, SimBenchmark, DeviceTestRunner; src/ui/ the launcher)
+│                                   # ui/ (UI flow smoke test + screenshots)
+│                                   # Phase 2 as built: src/game/ (GameSession, GameSetup, GameSettings), src/view/ (layers, Interp, Palette),
+│                                   # src/ui/ (main menu, game screen, HUD, overlays, perf test), src/input/ (SwipeInput, DPad), src/audio/ (Sfx),
+│                                   # src/levelgen/ (ClassicMazes, LevelCatalog), src/diagnostics/ (suites, fuzzer, benchmarks, PerfProbe), tests/integration/
 └── .github/workflows/              # ci.yml (tests), android.yml (APK/AAB), server.yml (image)
 ```
 
 Export filters:
-* **Android preset:** excludes `tests/**`, `tools/**`, `docs/**`, `results/**`, `build/**` (packs `tests/determinism/golden/*.json` for the on-device determinism check). `src/server/**` is still packed in Phase 1; excluding it is a Phase 2 size task.
+* **Android preset:** excludes `tests/**` (except `tests/determinism/golden/*.json`, packed for the on-device determinism check), `tools/**`, `docs/**`, `results/**`, `build/**`. `src/server/**` is still packed (a few KB of scripts; the APK size is the engine for two ABIs).
 * **Linux dedicated server preset** ("Export as dedicated server", feature `dedicated_server`): excludes `src/ui/**`, `src/view/**`, `src/input/**`, `src/online/**`, `assets/art/**`, `assets/audio/**`, `addons/**`.
 
 ## 2. `pacman-backend`

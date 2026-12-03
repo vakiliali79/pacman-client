@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Runs the Phase 1 device tests on a USB-connected Android phone and pulls the
+# Runs the Phase 1 device tests (still in the Phase 2 build) on a USB-connected Android phone and pulls the
 # report. Needs adb (Android platform-tools) and USB debugging enabled.
 #
 #   tools/android/run_device_tests.sh [path/to.apk] [quick|extended]
@@ -7,7 +7,7 @@
 # Writes results/phase1/device_<model>.json and prints a summary.
 set -euo pipefail
 cd "$(dirname "$0")/../.."
-APK="${1:-build/android/pacman-arena-phase1-debug.apk}"
+APK="${1:-build/android/pacman-arena-phase2-debug.apk}"
 PLAN="${2:-quick}"
 PKG="dev.codename.pacmanarena.proto"
 ADB="${ADB:-adb}"

@@ -9,10 +9,14 @@ extends RefCounted
 ## bad_inputs, bad_checkpoints, ended_early, checkpoint_mismatch,
 ## final_hash_mismatch, end_mismatch, score_mismatch.
 
-## Resolves a level_ref to LevelData (null when unknown).
-var level_resolver: Callable = TestMazes.by_ref
-## Leaderboard verification requires the mode's default ruleset.
+## Resolves a level_ref to its first LevelData (null when unknown).
+var level_resolver: Callable = LevelCatalog.first_level
+## Resolves a level_ref to its level sequence (invalid Callable: one level).
+var source_resolver: Callable = LevelCatalog.source
+## Leaderboard verification requires a preset ruleset: by default only the
+## mode's default (Normal); offline replays also allow the other presets.
 var require_default_ruleset := true
+var allowed_difficulties: Array[int] = [Difficulty.NORMAL]
 ## Upper bound on ticks a replay may claim (default: 4 hours).
 var max_ticks: int = 4 * 3600 * Simulation.HZ
 
@@ -35,7 +39,7 @@ func verify_replay(r: Replay) -> Dictionary:
 	var rules := Ruleset.from_bytes(r.ruleset_bytes)
 	if rules == null:
 		return _fail("bad_ruleset")
-	if require_default_ruleset and rules.checksum() != Ruleset.defaults(cfg.mode).checksum():
+	if require_default_ruleset and not (Difficulty.identify(cfg.mode, rules) in allowed_difficulties):
 		return _fail("ruleset_not_allowed")
 	cfg.ruleset = rules
 	var lvl: LevelData = level_resolver.call(r.level_ref)
@@ -58,7 +62,7 @@ func verify_replay(r: Replay) -> Dictionary:
 		if t <= last or t > r.final_tick:
 			return _fail("bad_checkpoints")
 		last = t
-	var sim := Simulation.new(cfg, lvl)
+	var sim := Simulation.new(cfg, lvl, source_resolver.call(r.level_ref))
 	var cursor := [0]
 	var cp := 0
 	while sim.state.tick < r.final_tick:

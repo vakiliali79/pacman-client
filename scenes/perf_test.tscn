@@ -1,8 +1,8 @@
 [gd_scene load_steps=2 format=3]
 
-[ext_resource type="Script" path="res://src/ui/launcher.gd" id="1"]
+[ext_resource type="Script" path="res://src/ui/perf_test.gd" id="1"]
 
-[node name="Launcher" type="Control"]
+[node name="perf_test" type="Control"]
 layout_mode = 3
 anchors_preset = 15
 anchor_right = 1.0

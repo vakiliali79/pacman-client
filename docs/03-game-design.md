@@ -43,6 +43,8 @@ Meta loop: play → XP & stats → account level → cosmetic unlocks → leader
 * Keyboard/gamepad supported for desktop debugging and Android TV/Chromebook.
 * Pause (offline only), tap HUD menu.
 
+*Phase 2 as built:* swipe anywhere (threshold 7/11/16 dp by sensitivity, default 11 dp) plus an optional bottom (portrait) or right-hand (landscape) D-pad that follows the finger's angle; both can be used together. Turn buffer 9 ticks (300 ms). A gold chevron ahead of the player shows the requested turn immediately. Vibration on death only (setting). Android back button and ESC/P pause; the game also pauses when the app loses focus.
+
 ## 5. Scoring (default Ruleset, tunable)
 
 | Event | Points |
@@ -86,6 +88,19 @@ Queues: *Casual* (bot backfill allowed, no rating), *Ranked* (humans only, ratin
 
 Details: `06-level-generation.md`.
 
+*Phase 2 as built (until the generator in Phase 3):* two hand-made original 21×24 portrait mazes alternate (A, B, A, …), each with a ghost house, a wrap tunnel and four power orbs. Difficulty presets (fixed rulesets, so replays stay verifiable):
+
+| | Easy | Normal (= default ruleset) | Hard |
+|---|---|---|---|
+| Enemy speed / frightened / tunnel | 270 / 170 / 140 | 300 / 200 / 160 | 320 / 220 / 180 |
+| Frightened time | 8 s | 5 s | 3 s |
+| Enemy release | first after 2 s, then every 5 s | at once, then every 3 s | at once, then every 1.5 s |
+| Classic lives | 5 | 3 | 3 |
+| Bonus visible | 9.5 s | 9.5 s | 7 s |
+| AI players | short danger radius, 25 % random turns | 8 % random turns | wider danger radius, hunts frightened enemies |
+
+Classic allows 0–3 AI rivals sharing the maze (game over when the player is out of lives); Arena vs AI is a 3-minute free-for-all with 1–7 AI opponents.
+
 ## 8. Multiplayer design rules
 
 * Maze size scales with player count (8 players ≈ 1.8× classic area); symmetric layouts (mirror for 2, rotational for 4, tolerance-balanced for 3/5–8).
@@ -108,6 +123,8 @@ Details: `06-level-generation.md`.
 * **Readability over spectacle:** frightened ghosts must be readable in 100 ms; maze contrast ≥ 4.5:1.
 * **Audio:** original synth soundtrack with dynamic layers (intensity rises with danger and pellet scarcity); original SFX. Nothing sampled from classic games.
 * **Themes** per level band (palette + background) to show progression.
+
+*Phase 2 placeholder identity (original, drawn in code):* deep navy background; maze in neon outline whose hue changes per level (blue, violet, mint, pink); the player is a teal rounded-square **drone** with a dark visor, one bright eye and a thruster flicker; rivals are drones in other colours; enemies are spiky rotating **mines** with one eye that looks where they move, turning into indigo wobbly blobs with a zig-zag mouth when frightened (flashing before they recover) and into a lone eye returning home when eaten; pellets are small diamonds, power orbs pulse with a rotating ring, the bonus item is a hexagonal gem. Effects: bursts, shock rings, score pop-ups, maze flash on level clear. Sounds are synthesized at startup from square/triangle/saw waves (no sampled audio).
 
 ## 11. UX flow
 

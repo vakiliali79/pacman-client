@@ -1,0 +1,306 @@
+class_name GameScreen
+extends Control
+## The game screen: playfield, HUD, touch controls, overlays, sound and the
+## optional FPS overlay around one GameSession. Portrait is the primary
+## layout (HUD on top, D-pad below); landscape puts HUD and D-pad at the sides.
+##
+## bench_seconds > 0 turns it into a performance run: the player's slot is
+## on autopilot, game overs restart at once, and `finished` reports the
+## frame statistics after that many measured seconds.
+
+signal finished(result: Dictionary)
+
+const MENU_SCENE := "res://scenes/main_menu.tscn"
+
+## Set by the menu before changing to this scene.
+static var next_setup: GameSetup
+
+var setup: GameSetup
+var bench_seconds := 0.0
+var session: GameSession
+var view := GameView.new()
+var hud := Hud.new()
+var dpad := DPad.new()
+var swipe := SwipeInput.new()
+var sfx := Sfx.new()
+var overlay := Overlay.new()
+var diag := DiagnosticsOverlay.new()
+var touch_fx := FxLayer.new()
+var probe: PerfProbe
+var _bg := ColorRect.new()
+var _last_touch := Vector2(-1, -1)
+var _best := 0
+var _new_best := false
+var _done := false
+var _synthetic_t := 0.0
+var _synthetic_n := 0
+
+
+func _ready() -> void:
+	GameSettings.load_settings()
+	theme = UiTheme.get_theme()
+	set_anchors_preset(Control.PRESET_FULL_RECT)
+	if setup == null:
+		setup = next_setup if next_setup != null else GameSetup.classic(GameSettings.difficulty, GameSettings.classic_rivals)
+	if bench_seconds > 0.0:
+		setup.autopilot = true
+	session = GameSession.new(setup)
+	_bg.color = Palette.BG
+	_bg.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(_bg)
+	add_child(view)
+	view.bind(session)
+	view.sound.connect(_on_sound)
+	add_child(hud)
+	hud.pause_pressed.connect(_toggle_pause)
+	add_child(dpad)
+	dpad.held.connect(func(d: int) -> void: session.set_held(d))
+	add_child(swipe)
+	swipe.threshold_dp = GameSettings.SWIPE_DP[GameSettings.swipe_sensitivity]
+	swipe.direction.connect(_on_swipe)
+	swipe.touched.connect(func(p: Vector2) -> void: _last_touch = p)
+	touch_fx.cell = 48.0
+	add_child(touch_fx)
+	diag.session = session
+	diag.position = Vector2(12, 0)
+	add_child(diag)
+	add_child(overlay)
+	add_child(sfx)
+	sfx.enabled = GameSettings.sound and bench_seconds <= 0.0
+	session.phase_changed.connect(_on_phase)
+	session.ticked.connect(_on_ticked)
+	get_viewport().size_changed.connect(_layout)
+	_best = GameSettings.best_for(setup)
+	if bench_seconds > 0.0:
+		probe = PerfProbe.new(3.0)
+	diag.visible = GameSettings.show_fps or bench_seconds > 0.0
+	OS.low_processor_usage_mode = false
+	DisplayServer.screen_set_keep_on(true)
+	_layout()
+	_on_phase(session.phase)
+
+
+func _exit_tree() -> void:
+	DisplayServer.screen_set_keep_on(false)
+
+
+# --- layout --------------------------------------------------------------------
+
+func _layout() -> void:
+	var vp := get_viewport_rect().size
+	var safe := _safe_rect(vp)
+	var show_dpad := GameSettings.controls == GameSettings.CONTROLS_SWIPE_DPAD and bench_seconds <= 0.0
+	dpad.visible = show_dpad
+	var landscape := vp.x > vp.y
+	var avail: Rect2
+	if not landscape:
+		var hud_h := 130.0
+		hud.arrange(Rect2(safe.position, Vector2(safe.size.x, hud_h)), false)
+		var bottom := 0.0
+		if show_dpad:
+			var d := minf(safe.size.x * 0.52, 330.0)
+			bottom = d + 24.0
+			dpad.size = Vector2(d, d)
+			dpad.position = Vector2(safe.position.x + (safe.size.x - d) / 2.0, safe.end.y - d - 12.0)
+		avail = Rect2(safe.position + Vector2(8, hud_h), Vector2(safe.size.x - 16, safe.size.y - hud_h - bottom - 8))
+	else:
+		var side := 260.0
+		hud.arrange(Rect2(safe.position, Vector2(side, safe.size.y)), true)
+		var right := 0.0
+		if show_dpad:
+			var d := minf(safe.size.y * 0.55, 330.0)
+			right = d + 32.0
+			dpad.size = Vector2(d, d)
+			dpad.position = Vector2(safe.end.x - d - 16.0, safe.end.y - d - 16.0)
+		avail = Rect2(safe.position + Vector2(side, 8), Vector2(safe.size.x - side - right - 8, safe.size.y - 16))
+	var sz := view.fit(avail.size)
+	view.position = (avail.position + (avail.size - sz) / 2.0).floor()
+	diag.position = Vector2(safe.position.x + 12, safe.end.y - 64) if not show_dpad or landscape else Vector2(safe.position.x + 12, view.position.y + sz.y + 4)
+
+
+## Display safe area (notches, rounded corners) in viewport coordinates.
+func _safe_rect(vp: Vector2) -> Rect2:
+	var full := Rect2(Vector2.ZERO, vp)
+	var win := Vector2(DisplayServer.window_get_size())
+	var s := DisplayServer.get_display_safe_area()
+	if win.x <= 0 or s.size.x <= 0:
+		return full
+	var k := vp / win
+	var r := Rect2(Vector2(s.position) * k, Vector2(s.size) * k)
+	return full.intersection(r) if r.size.x > vp.x * 0.5 else full
+
+
+# --- frame -----------------------------------------------------------------------
+
+func _process(delta: float) -> void:
+	var n := session.advance(delta)
+	hud.refresh(session, _best)
+	var was := touch_fx.active()
+	touch_fx.step(delta)
+	if was or touch_fx.active():
+		touch_fx.queue_redraw()
+	if probe != null and not _done:
+		_synthetic_swipe(delta)
+		probe.frame(delta, session, n)
+		if probe.measured_seconds() >= bench_seconds:
+			_done = true
+			finished.emit(probe.summary())
+
+
+## Performance test: a synthetic swipe every 0.4 s through the real input
+## pipeline (Input -> SwipeInput -> GameSession), to measure swipe-to-tick
+## latency on the device. The autopilot still steers.
+func _synthetic_swipe(delta: float) -> void:
+	_synthetic_t += delta
+	if _synthetic_t < 0.4:
+		return
+	_synthetic_t = 0.0
+	_synthetic_n += 1
+	var at := get_viewport_rect().size * Vector2(0.5, 0.4)
+	var v := Vector2.from_angle(_synthetic_n * PI / 2.0) * swipe.threshold_px() * 1.5
+	var down := InputEventScreenTouch.new()
+	down.index = 0
+	down.position = at
+	down.pressed = true
+	Input.parse_input_event(down)
+	var drag := InputEventScreenDrag.new()
+	drag.index = 0
+	drag.position = at + v
+	drag.relative = v
+	Input.parse_input_event(drag)
+	var up := InputEventScreenTouch.new()
+	up.index = 0
+	up.position = at + v
+	up.pressed = false
+	Input.parse_input_event(up)
+
+
+func _on_swipe(d: int) -> void:
+	session.push_dir(d)
+	if _last_touch.x >= 0.0:
+		touch_fx.ring(_last_touch, Palette.ACCENT, 1.0, 0.25)
+
+
+func _on_sound(name: String) -> void:
+	sfx.play(name)
+
+
+func _on_ticked(events: Array[SimEvent]) -> void:
+	for e in events:
+		if e.type == SimEvent.Type.PAC_DIED and e.a == GameSession.HUMAN and GameSettings.vibration and bench_seconds <= 0.0:
+			Input.vibrate_handheld(80)
+
+
+# --- flow ------------------------------------------------------------------------
+
+func _on_phase(p: int) -> void:
+	var level_no := session.sim.state.level_index + 1
+	# battery: while paused or on the game-over screen, render only on change
+	OS.low_processor_usage_mode = (p == GameSession.Phase.PAUSED or p == GameSession.Phase.GAME_OVER) and bench_seconds <= 0.0
+	match p:
+		GameSession.Phase.READY:
+			overlay.show_banner([["READY", 72, Palette.GOLD], ["LEVEL %d" % level_no, 34, Palette.TEXT]])
+			if session.sim.state.tick == 0:
+				sfx.play("start")
+		GameSession.Phase.PLAYING:
+			overlay.hide_all()
+		GameSession.Phase.PAUSED:
+			if bench_seconds > 0.0:
+				session.resume()
+				return
+			_show_pause()
+		GameSession.Phase.LEVEL_CLEAR:
+			overlay.show_banner([["LEVEL %d CLEAR" % (session.cleared_level + 1), 60, Palette.ACCENT],
+					["+%s" % Hud._fmt(session.level_bonus), 40, Palette.GOLD],
+					["Next: level %d" % level_no, 30, Palette.TEXT]])
+		GameSession.Phase.GAME_OVER:
+			if bench_seconds > 0.0:
+				_restart()
+				return
+			_new_best = setup.mode == MatchConfig.MODE_CLASSIC and GameSettings.record_score(setup, session.human().score)
+			_best = GameSettings.best_for(setup)
+			_show_game_over()
+
+
+func _show_pause() -> void:
+	overlay.show_menu("PAUSED", [], [
+		["Resume", func() -> void: session.resume()],
+		["Restart", _restart],
+		["Sound: %s" % ("On" if GameSettings.sound else "Off"), _toggle_sound],
+		["Main menu", _to_menu],
+	])
+
+
+func _show_game_over() -> void:
+	var p := session.human()
+	var lines: Array = []
+	var title := "GAME OVER"
+	if setup.mode == MatchConfig.MODE_CLASSIC:
+		lines.append(["Score %s" % Hud._fmt(p.score), 44, Palette.TEXT])
+		lines.append(["NEW BEST!" if _new_best else "Best %s" % Hud._fmt(_best), 32, Palette.GOLD])
+		lines.append(["Reached level %d  -  %s" % [session.sim.state.level_index + 1, Difficulty.NAMES[setup.difficulty]], 26, Palette.TEXT_DIM])
+	else:
+		title = "MATCH OVER"
+		var order := session.sim.mode.placements(session.sim)
+		lines.append(["You placed %s of %d" % [_ordinal(order.find(0) + 1), order.size()], 38, Palette.GOLD])
+		for i in mini(order.size(), 8):
+			var slot := order[i]
+			lines.append(["%d. %s  %s" % [i + 1, "You" if slot == 0 else "AI %d" % slot, Hud._fmt(session.sim.state.pacs[slot].score)], 26, Palette.PACS[slot % Palette.PACS.size()]])
+	if session.saved_replay_path != "":
+		lines.append(["Replay saved", 22, Palette.TEXT_DIM])
+	overlay.show_menu(title, lines, [["Play again", _restart], ["Main menu", _to_menu]])
+
+
+static func _ordinal(n: int) -> String:
+	match n:
+		1: return "1st"
+		2: return "2nd"
+		3: return "3rd"
+	return "%dth" % n
+
+
+func _toggle_pause() -> void:
+	if session.phase == GameSession.Phase.PAUSED:
+		session.resume()
+	elif session.phase != GameSession.Phase.GAME_OVER:
+		session.pause()
+
+
+func _toggle_sound() -> void:
+	GameSettings.sound = not GameSettings.sound
+	GameSettings.save_settings()
+	sfx.enabled = GameSettings.sound
+	if not GameSettings.sound:
+		sfx.stop_all()
+	_show_pause()
+
+
+func _restart() -> void:
+	session.restart()
+	view.bind(session)
+	_new_best = false
+	_layout()
+	_on_phase(session.phase)
+
+
+func _to_menu() -> void:
+	if session.phase != GameSession.Phase.GAME_OVER:
+		session.save_replay()
+	get_tree().change_scene_to_file(MENU_SCENE)
+
+
+func _notification(what: int) -> void:
+	match what:
+		NOTIFICATION_APPLICATION_FOCUS_OUT, NOTIFICATION_APPLICATION_PAUSED:
+			if bench_seconds <= 0.0 and session != null:
+				session.pause()
+		NOTIFICATION_WM_GO_BACK_REQUEST:
+			if session != null:
+				_toggle_pause()
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	if event is InputEventKey and event.pressed and not event.echo and (event.keycode == KEY_ESCAPE or event.keycode == KEY_P):
+		_toggle_pause()
+		get_viewport().set_input_as_handled()
