@@ -7,6 +7,20 @@ extends SceneTree
 const DIRS := ["res://tests/unit", "res://tests/determinism"]
 
 
+## Counts engine and script errors so a test that hits a runtime error fails
+## even though GDScript continues after it.
+class ErrorCounter extends Logger:
+	var count := 0
+	var last := ""
+
+	func _log_error(function: String, file: String, line: int, code: String, rationale: String,
+			_editor_notify: bool, error_type: int, _script_backtrace: Array[ScriptBacktrace]) -> void:
+		if error_type == ERROR_TYPE_WARNING:
+			return
+		count += 1
+		last = "%s (%s:%d %s)" % [rationale if rationale != "" else code, file, line, function]
+
+
 func _initialize() -> void:
 	var filter := ""
 	var args := OS.get_cmdline_user_args()
@@ -15,6 +29,8 @@ func _initialize() -> void:
 	var passed := 0
 	var failed := 0
 	var t0 := Time.get_ticks_msec()
+	var errors := ErrorCounter.new()
+	OS.add_logger(errors)
 	for dir_path in DIRS:
 		var dir := DirAccess.open(dir_path)
 		if dir == null:
@@ -25,13 +41,20 @@ func _initialize() -> void:
 			if not f.ends_with("_test.gd"):
 				continue
 			var script: GDScript = load(dir_path + "/" + f)
+			if script == null or not script.can_instantiate():
+				failed += 1
+				print("  FAIL %s: script failed to load" % f)
+				continue
 			for m in script.get_script_method_list():
 				var name: String = m["name"]
 				if not name.begins_with("test_") or (filter != "" and not (f + ":" + name).contains(filter)):
 					continue
 				var inst: TestCase = script.new()
 				var ts := Time.get_ticks_usec()
+				var errors_before := errors.count
 				inst.call(name)
+				if errors.count > errors_before:
+					inst.failures.append("%d runtime error(s), last: %s" % [errors.count - errors_before, errors.last])
 				var ms := (Time.get_ticks_usec() - ts) / 1000.0
 				if inst.failures.is_empty():
 					passed += 1

@@ -79,3 +79,54 @@ jobs:
             kill $SRV $PX || true
             python3 -c "import json,sys; r=json.load(open('swarm_$T.json')); print(r); sys.exit(0 if r['playing_at_end']==8 and len(r['reconnects'])==1 and r['snapshot_loss_pct']<5 else 1)"
           done
+
+  fuzz-1000:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: Download Godot
+        run: |
+          curl -sSfL -o godot.zip "https://downloads.godotengine.org/?version=${GODOT_VERSION}&flavor=stable&slug=linux.x86_64.zip&platform=linux.64"
+          unzip -q godot.zip && mv Godot_v${GODOT_VERSION}-stable_linux.x86_64 godot
+      - run: ./godot --headless --path . --import || true
+      - name: Invariant fuzz, 1 000 seeds (10 000 before each SIM_VERSION bump)
+        run: GODOT=./godot python3 tools/fuzz/run_parallel.py --seeds 1000 --jobs 4 --out fuzz.json
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: fuzz
+          path: fuzz.json
+
+  android-apk:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - name: Godot, export templates, Android SDK
+        run: |
+          curl -sSfL -o godot.zip "https://downloads.godotengine.org/?version=${GODOT_VERSION}&flavor=stable&slug=linux.x86_64.zip&platform=linux.64"
+          unzip -q godot.zip && mv Godot_v${GODOT_VERSION}-stable_linux.x86_64 godot
+          curl -sSfL -o tpl.tpz "https://github.com/godotengine/godot/releases/download/${GODOT_VERSION}-stable/Godot_v${GODOT_VERSION}-stable_export_templates.tpz"
+          mkdir -p ~/.local/share/godot/export_templates/${GODOT_VERSION}.stable
+          unzip -q tpl.tpz && mv templates/* ~/.local/share/godot/export_templates/${GODOT_VERSION}.stable/
+          yes | $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager "platform-tools" "build-tools;35.0.1" "platforms;android-35" > /dev/null
+          keytool -genkeypair -keystore debug.keystore -storepass android -alias androiddebugkey -keypass android -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Android Debug,O=Android,C=US"
+      - name: Export debug APK
+        env:
+          GODOT_ANDROID_KEYSTORE_DEBUG_PATH: ${{ github.workspace }}/debug.keystore
+          GODOT_ANDROID_KEYSTORE_DEBUG_USER: androiddebugkey
+          GODOT_ANDROID_KEYSTORE_DEBUG_PASSWORD: android
+        run: |
+          ./godot --headless --path . --import || true
+          mkdir -p build/android
+          ./godot --headless --path . --export-debug "Android" build/android/pacman-arena-phase1-debug.apk
+          $ANDROID_HOME/build-tools/35.0.1/apksigner verify build/android/pacman-arena-phase1-debug.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: android-debug-apk
+          path: build/android/pacman-arena-phase1-debug.apk

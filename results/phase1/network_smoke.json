@@ -1,0 +1,36 @@
+{
+ "enet": {
+  "playing_at_end": 8,
+  "snapshot_loss_pct": 1.16,
+  "reconnects": [
+   {
+    "client": 0,
+    "rejoin_ms": 692.092
+   }
+  ],
+  "clients": 8
+ },
+ "udp": {
+  "playing_at_end": 8,
+  "snapshot_loss_pct": 0.89,
+  "reconnects": [
+   {
+    "client": 0,
+    "rejoin_ms": 182.079
+   }
+  ],
+  "clients": 8
+ },
+ "dtls": {
+  "playing_at_end": 8,
+  "snapshot_loss_pct": 0.0,
+  "reconnects": [
+   {
+    "client": 0,
+    "rejoin_ms": 520.051
+   }
+  ],
+  "clients": 8
+ },
+ "setup": "8 clients, 20 s (DTLS 15 s), 1 reconnect; enet/udp through impair proxy 40 ms +-10 ms, 1 % loss; DTLS direct with pinned self-signed cert; sim v2"
+}

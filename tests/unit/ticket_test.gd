@@ -14,7 +14,7 @@ func _cfg() -> MatchConfig:
 
 
 func test_config_bytes_match_go_encoding() -> void:
-	check_eq(Array(_cfg().to_bytes()), [1, 0, 1, 0xBC, 0x9A, 0x78, 0x56, 0x34, 0x12, 0, 0, 8, 4])
+	check_eq(Array(_cfg().to_bytes()), [SimVersion.SIM_VERSION, 0, 1, 0xBC, 0x9A, 0x78, 0x56, 0x34, 0x12, 0, 0, 8, 4])
 
 
 func test_sign_verify_and_reject() -> void:

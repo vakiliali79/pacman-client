@@ -16,8 +16,18 @@ func on_pac_killed(_sim: Simulation, _pac: PacState) -> void:
 	pass
 
 
+func on_pac_respawned(_sim: Simulation, _pac: PacState) -> void:
+	pass
+
+
 func can_respawn(_sim: Simulation, _pac: PacState) -> bool:
 	return true
+
+
+## Called when every item is eaten. Return true to continue on the next
+## level (the simulation then awards the level bonus and loads it).
+func on_level_cleared(_sim: Simulation) -> bool:
+	return false
 
 
 ## Returns END_* reason, END_NONE to continue.
@@ -25,7 +35,7 @@ func check_end(_sim: Simulation) -> int:
 	return END_NONE
 
 
-## Slots ordered best first.
+## Slots ordered best first (score, then slot).
 func placements(sim: Simulation) -> Array[int]:
 	var order: Array[int] = []
 	for p in sim.state.pacs:

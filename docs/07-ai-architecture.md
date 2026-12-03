@@ -25,6 +25,8 @@ N ≤ ~2 000 walkable tiles; one BFS ≈ 0.05–0.15 ms in typed GDScript. Budge
 
 ### 3.1 State machine (per ghost)
 
+*Implemented in sim v2 (Phase 1) as `GhostState` modes HOUSE → LEAVING → ACTIVE ⇄ FRIGHTENED → EATEN → HOUSE; scatter vs chase is one global phase (`SimState.phase_index`) rather than a per-ghost mode, and release uses timers only. Below is the full target design.*
+
 ```
             timer/pellets                 mode timer
  IN_HOUSE ───────────────▶ LEAVING ─▶ SCATTER ◀──────────▶ CHASE
@@ -59,7 +61,7 @@ Candidate directions = open, non-reverse (unless forced). Choose by the ghost's 
 | **Warden** (L10+) | Nearest uneaten power orb to the pac if the pac is within 10 tiles of it; else Stalker behaviour. |
 | **Tracker** (L15+) | Tile the pac occupied ~1.5 s ago (from a per-pac trail ring buffer in sim state). |
 
-Scatter target: assigned corner per ghost.
+Scatter target: assigned corner per ghost (tier 0 in Phase 1: corner = ghost id mod 4; chase target = nearest alive, unpowered pac). Eyes returning home and ghosts leaving follow precomputed distance fields (`LevelData.dist_to_house`, `dist_to_exit`).
 
 ### 3.4 Target-pac selection (multiplayer)
 

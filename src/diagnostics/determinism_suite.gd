@@ -41,19 +41,20 @@ static func run_scenario(sc: Array) -> Dictionary:
 	var checkpoints := {}
 	var events := 0
 	var replay := Replay.new()
-	replay.config_bytes = cfg.to_bytes()
-	replay.level_checksum = sim.level.checksum()
+	replay.begin(sim, TestMazes.REF_ARENA_8P)
 	for t in ticks:
 		var f := InputFrame.new(cfg.player_count)
 		for i in ctrls.size():
 			f.set_dir(i, ctrls[i].decide(sim, i))
 		replay.record(sim.state.tick, f)
 		events += sim.step(f).size()
+		replay.after_step(sim)
 		chain.update(sim.state.serialize())   # every tick's full state
 		if (t + 1) % 900 == 0:
 			checkpoints[str(t + 1)] = sim.state.hash_hex()
 		if sim.state.ended:
 			break
+	replay.finish(sim)
 	var scores: Array = []
 	for p in sim.state.pacs:
 		scores.append(p.score)
@@ -70,27 +71,30 @@ static func run_scenario(sc: Array) -> Dictionary:
 	}
 
 
-## Re-simulates a scenario purely from its recorded inputs (no controllers),
-## proving that a replay reproduces the run (basis for replay verification).
-static func verify_replay_roundtrip(sc: Array) -> bool:
+## Records a scenario as a v1 replay (bytes), driven by its controllers.
+static func record_replay(sc: Array) -> PackedByteArray:
 	var cfg := MatchConfig.new()
 	cfg.mode = sc[1]; cfg.seed = sc[2]; cfg.player_count = sc[3]; cfg.ghost_count = sc[4]
-	var lvl := TestMazes.arena_8p()
-	var live := Simulation.new(cfg, lvl)
+	var live := Simulation.new(cfg, TestMazes.arena_8p())
 	var ctrls: Array[Controller] = []
 	for i in cfg.player_count:
 		ctrls.append(SimpleBot.new() if i % 2 == 1 else ScriptedController.new(cfg.seed + i))
 	var replay := Replay.new()
+	replay.begin(live, TestMazes.REF_ARENA_8P)
 	for t in sc[5]:
 		var f := InputFrame.new(cfg.player_count)
 		for i in ctrls.size():
 			f.set_dir(i, ctrls[i].decide(live, i))
 		replay.record(live.state.tick, f)
 		live.step(f)
+		replay.after_step(live)
 		if live.state.ended:
 			break
-	var again := Simulation.new(cfg, lvl)
-	var cursor := [0]
-	while again.state.tick < live.state.tick:
-		again.step(replay.frame_for(again.state.tick, cfg.player_count, cursor))
-	return again.state.hash_hex() == live.state.hash_hex()
+	replay.finish(live)
+	return replay.to_bytes()
+
+
+## Re-simulates a scenario purely from its recorded replay (no controllers),
+## proving that a replay reproduces the run (basis for replay verification).
+static func verify_replay_roundtrip(sc: Array) -> bool:
+	return ReplayVerifier.new().verify(record_replay(sc))["ok"]

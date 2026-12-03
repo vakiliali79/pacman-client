@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128">
+  <!-- Placeholder codename icon (original): a maze corner and a pellet. -->
+  <rect width="128" height="128" rx="24" fill="#0b0d1e"/>
+  <path d="M28 28 H100 V60 M28 28 V100 H70" fill="none" stroke="#2f5bff" stroke-width="10" stroke-linecap="round" stroke-linejoin="round"/>
+  <circle cx="84" cy="86" r="14" fill="#ffd84a"/>
+</svg>

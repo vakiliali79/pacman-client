@@ -31,6 +31,7 @@ func _ready() -> void:
 	cfg.player_count = players
 	cfg.ghost_count = 4
 	sim = Simulation.new(cfg, TestMazes.arena_8p())
+	replay.begin(sim, TestMazes.REF_ARENA_8P)
 	for i in players:
 		bots.append(SimpleBot.new() if i > 0 else Controller.new())
 	_prev = sim.state.clone()
@@ -62,6 +63,7 @@ func _process(delta: float) -> void:
 			f.set_dir(i, bots[i].decide(sim, i))
 		replay.record(sim.state.tick, f)
 		sim.step(f)
+		replay.after_step(sim)
 	queue_redraw()
 
 
@@ -88,6 +90,10 @@ func _draw() -> void:
 			var r := Rect2(_origin + Vector2(x, y) * _cell, Vector2(_cell, _cell))
 			if lvl.tiles[i] == LevelData.WALL:
 				draw_rect(r.grow(-_cell * 0.12), WALL, false, 2.0)
+			elif lvl.tiles[i] == LevelData.GATE:
+				draw_line(r.position + Vector2(0, _cell * 0.5), r.position + Vector2(_cell, _cell * 0.5), Color("ff9ad5"), 3.0)
+			elif i == lvl.bonus_tile and sim.state.bonus_ticks > 0:
+				draw_rect(r.grow(-_cell * 0.25), Color("ffd84a"))
 			elif sim.state.items[i] == LevelData.ITEM_PELLET:
 				draw_circle(r.get_center(), _cell * 0.09, PELLET)
 			elif sim.state.items[i] == LevelData.ITEM_POWER:
@@ -104,9 +110,11 @@ func _draw() -> void:
 		draw_circle(pos, _cell * (0.48 if p.power_ticks > 0 else 0.4), col)
 	for i in sim.state.ghosts.size():
 		var g := sim.state.ghosts[i]
-		if g.mode == GhostState.MODE_RESPAWNING:
-			continue
 		var pos := _actor_pos(_prev.ghosts[i], g, alpha)
+		if g.mode == GhostState.MODE_EATEN:   # eyes only
+			draw_circle(pos + Vector2(-_cell * 0.15, 0), _cell * 0.1, Color.WHITE)
+			draw_circle(pos + Vector2(_cell * 0.15, 0), _cell * 0.1, Color.WHITE)
+			continue
 		draw_rect(Rect2(pos - Vector2(_cell, _cell) * 0.38, Vector2(_cell, _cell) * 0.76), FRIGHT if g.mode == GhostState.MODE_FRIGHTENED else GHOST)
 	var font := ThemeDB.fallback_font
 	var y := 40.0

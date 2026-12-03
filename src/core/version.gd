@@ -3,6 +3,6 @@ class_name SimVersion
 ## GEN_VERSION whenever generated level bytes change, PROTOCOL_VERSION whenever
 ## the wire format changes.
 
-const SIM_VERSION := 1
+const SIM_VERSION := 2
 const GEN_VERSION := 1
 const PROTOCOL_VERSION := 1

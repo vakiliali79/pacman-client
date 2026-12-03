@@ -1,0 +1,84 @@
+{
+    "bench_bot": {
+        "budget_us": 1000,
+        "controllers_us_mean": 1718.5,
+        "ghosts": 8,
+        "hash_us_mean": 416.6,
+        "kind": "bot",
+        "pacs": 8,
+        "step_us_max": 23904,
+        "step_us_mean": 2809.4,
+        "step_us_p50": 2693,
+        "step_us_p90": 3977,
+        "step_us_p99": 5945,
+        "ticks": 1800,
+        "within_budget": false
+    },
+    "bench_scripted": {
+        "budget_us": 1000,
+        "controllers_us_mean": 119.5,
+        "ghosts": 8,
+        "hash_us_mean": 412.8,
+        "kind": "scripted",
+        "pacs": 8,
+        "step_us_max": 15674,
+        "step_us_mean": 2227.4,
+        "step_us_p50": 2064,
+        "step_us_p90": 3062,
+        "step_us_p99": 5177,
+        "ticks": 1800,
+        "within_budget": false
+    },
+    "determinism": {
+        "hashes": {
+            "classic_scripted": {
+                "final": "219802abcb4b1bb9",
+                "tick_chain": "de7200232ac625c9"
+            },
+            "ffa2_scripted": {
+                "final": "b0937c428e5f8783",
+                "tick_chain": "4f19162e8e740fb1"
+            },
+            "ffa4_mixed": {
+                "final": "cbf8edf43b68e918",
+                "tick_chain": "9f0ba83ab3d32918"
+            },
+            "ffa8_bots": {
+                "final": "e6c60cf2a852e98a",
+                "tick_chain": "7ed1448a81e3f241"
+            },
+            "ffa8_scripted": {
+                "final": "2661f8aa24650af5",
+                "tick_chain": "246f22756aae2107"
+            }
+        },
+        "mismatches": [],
+        "ms": 62166,
+        "pass": true
+    },
+    "device": {
+        "arch": "arm64",
+        "cores": 4,
+        "cpu": "ARMv8 Processor rev 0 (v8l)",
+        "debug_build": true,
+        "engine": "4.7.2-stable (official)",
+        "model": "GenericDevice",
+        "os": "Linux",
+        "os_version": "24.04"
+    },
+    "fuzz": {
+        "failures": [],
+        "ms": 62547,
+        "pass": true,
+        "seeds": 50
+    },
+    "pass": true,
+    "replay": {
+        "failed": [],
+        "ms": 99223,
+        "pass": true
+    },
+    "sim_version": 2,
+    "total_ms": 237195,
+    "within_budget": false
+}

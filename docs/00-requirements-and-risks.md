@@ -42,6 +42,8 @@ GDScript `float` is 64-bit; results can differ across CPU architectures/compiler
 
 **Mitigation:** the simulation uses **integers only** — fixed tile grid, sub-tile positions in integer units (`TILE = 1024` units), speeds in units/tick, own PCG32 RNG, no `randf()`, no physics engine, no `Vector2` in sim state, ordered iteration only. Every tick can produce a 64-bit state hash. A CI test runs the same replays on x86-64 and an ARM64 runner/emulator and compares hashes. Retired in Phase 1.
 
+*Phase 1 status:* hashes match `sim_v2.json` on x86_64 and on ARM64/32-bit ARM under qemu-user (exported pack); a real Android phone run is still pending, so the risk stays open until it matches.
+
 ### RISK-3 (H) — Latency on mobile networks for a precise grid game
 Pac-style movement is all about turning exactly at junctions. 80–200 ms mobile RTT with jitter makes naïve server authority feel unresponsive.
 

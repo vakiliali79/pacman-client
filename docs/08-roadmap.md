@@ -1,6 +1,6 @@
 # 08 — Development Roadmap
 
-Status: **Phase 0 complete (see `phase0-report.md`); Phase 1 awaiting approval.**
+Status: **Phase 0 complete (`phase0-report.md`); Phase 1 complete except the real-device run (`phase1-report.md`); Phase 2 awaiting approval.**
 
 Each phase has a single goal, a deliverable you can run, and exit criteria. Phases are ordered so that **offline gameplay is fun before any online work**, and online work does not block offline polish. Phases marked ∥ can run in parallel with the previous one.
 
@@ -31,10 +31,10 @@ Each phase has a single goal, a deliverable you can run, and exit criteria. Phas
 * Also done (review changes A–E): orchestration prototype with Nakama + Go plugin; transport comparison (Nakama socket / ENet / custom UDP, + DTLS); revised maze validation; cross-platform determinism suite; measured server resources.
 * **Exit:** spikes documented with numbers; AD-1…AD-9 confirmed or revised. → `phase0-report.md`.
 
-### Phase 1 — Deterministic core simulation
+### Phase 1 — Deterministic core simulation ✅ (done 2026-12-03, real-phone run pending)
 * `core/`: grid, actors, movement with cornering/turn buffer, pellets, power orbs, collisions (incl. crossing), scoring, lives, Classic mode rules, events, snapshot/restore, state hash, replay record/playback.
 * Hand-authored test mazes (original).
-* Exact task list: `phase0-report.md` §9.
+* Exact task list: `phase0-report.md` §9. Delivered: sim v2 rules, replay v1 + verifier, invariant fuzzer (10 000 seeds), Android debug APK with on-device test screen, cross-architecture runs (x86_64, ARM64, 32-bit ARM). Results: `phase1-report.md`.
 * **Exit:** every rule has a test (GDScript has no line-coverage tool, so this replaces the coverage target); golden hashes identical on x86_64, ARM64 **and a real Android device**; invariant fuzzer clean for 10 000 seeds; replay round-trip + tamper tests; on-device sim benchmark within budget.
 
 ### Phase 2 — Playable offline prototype

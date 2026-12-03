@@ -26,16 +26,18 @@ func test_test_maze_is_connected() -> void:
 	var goal := PackedByteArray()
 	goal.resize(lvl.width * lvl.height)
 	var blocked := goal.duplicate()
-	var reachable := 0
-	var open := 0
 	for i in goal.size():
-		if lvl.tiles[i] == LevelData.PATH:
-			open += 1
-			goal.fill(0)
-			goal[i] = 1
-			if i == lvl.pac_spawns[0] or GridBfs.first_step_to(lvl, lvl.pac_spawns[0], goal, blocked) != Dir.NONE:
-				reachable += 1
-	check_eq(reachable, open, "every open tile reachable from spawn 0")
+		if lvl.items[i] == LevelData.ITEM_NONE:
+			continue
+		goal.fill(0)
+		goal[i] = 1
+		check(i == lvl.pac_spawns[0] or GridBfs.first_step_to(lvl, lvl.pac_spawns[0], goal, blocked) != Dir.NONE,
+			"item tile %d unreachable" % i)
+	for s in lvl.pac_spawns:
+		check_eq(lvl.pac_reachable[s], 1, "spawn %d reachable" % s)
+	for g in lvl.ghost_spawns:
+		check_eq(lvl.pac_reachable[g], 0, "ghost house interior must be closed to pacs")
+		check(lvl.dist_to_exit[g] < LevelData.FAR, "ghost spawn %d can leave the house" % g)
 	check_eq(lvl.pac_spawns.size(), 8)
 
 
@@ -66,7 +68,7 @@ func test_items_never_increase_and_scores_consistent() -> void:
 		check(p.score >= 0)
 		check(sim.level.is_open(p.tx, p.ty), "pac %d inside wall" % p.id)
 	for g in sim.state.ghosts:
-		check(sim.level.is_open(g.tx, g.ty), "ghost %d inside wall" % g.id)
+		check(sim.level.is_ghost_open(g.tx, g.ty), "ghost %d inside wall" % g.id)
 
 
 func test_serialize_roundtrip_is_exact() -> void:

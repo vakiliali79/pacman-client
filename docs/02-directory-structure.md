@@ -94,12 +94,13 @@ pacman-client/
 │   ├── integration/ (headless server + headless clients over loopback)
 │   ├── soak/ (bot-only long runs)
 │   └── run_tests.gd / run_sweep.gd # CLI entry points for CI
-├── tools/                          # maze viewer, replay inspector, balance sim scripts
+├── tools/                          # fuzz/ (invariant fuzzer runners), android/ (adb device-test script), device/ (desktop device-test runner), bench/
+│                                   # (src/diagnostics/ holds DeterminismSuite, InvariantFuzz, SimBenchmark, DeviceTestRunner; src/ui/ the launcher)
 └── .github/workflows/              # ci.yml (tests), android.yml (APK/AAB), server.yml (image)
 ```
 
 Export filters:
-* **Android preset:** excludes `src/server/**`, `tests/**`, `tools/**`, `addons/gut/**`.
+* **Android preset:** excludes `tests/**`, `tools/**`, `docs/**`, `results/**`, `build/**` (packs `tests/determinism/golden/*.json` for the on-device determinism check). `src/server/**` is still packed in Phase 1; excluding it is a Phase 2 size task.
 * **Linux dedicated server preset** ("Export as dedicated server", feature `dedicated_server`): excludes `src/ui/**`, `src/view/**`, `src/input/**`, `src/online/**`, `assets/art/**`, `assets/audio/**`, `addons/**`.
 
 ## 2. `pacman-backend`

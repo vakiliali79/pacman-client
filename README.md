@@ -5,7 +5,7 @@
 Godot 4 project for the Android client **and** the headless Arena Server (shared deterministic simulation core).
 Backend (Nakama, PostgreSQL, deployment): [pacman-backend](https://github.com/vakiliali79/pacman-backend).
 
-**Status: Phase 0 complete (foundations & risk spikes) — Phase 1 awaiting approval.** Results: [docs/phase0-report.md](docs/phase0-report.md).
+**Status: Phase 1 complete (deterministic core simulation, sim v2) except the real-device run, which is waiting on a phone — see [docs/phase1-report.md](docs/phase1-report.md).** Phase 0: [docs/phase0-report.md](docs/phase0-report.md). GitHub Actions is blocked by an account billing lock; all results come from local runs.
 
 ## Running (Godot 4.7.2, see `.godot-version`)
 
@@ -13,11 +13,16 @@ Backend (Nakama, PostgreSQL, deployment): [pacman-backend](https://github.com/va
 godot --headless --import                                   # once, registers class_name scripts
 godot --headless -s tests/run_tests.gd                      # all unit + determinism tests
 godot --headless -s tools/determinism/run_suite.gd          # print cross-platform hash report
-godot --headless -s tools/bench/sim_bench.gd                # simulation benchmark
+godot --headless -s tools/bench/sim_bench.gd                # multi-match server benchmark
+godot --headless -s tools/device/run_device_tests.gd        # device test plan on desktop (determinism, replays, fuzz, 8+8 benchmark)
+GODOT=godot python3 tools/fuzz/run_parallel.py --seeds 10000 # invariant fuzzer
+godot --headless -s tools/fuzz/debug_seed.gd -- <seed> <tick>   # dump actors around a fuzz violation
+godot --headless --export-debug "Android" build/android/pacman-arena-phase1-debug.apk
+tools/android/run_device_tests.sh                           # install + run device tests over adb (docs/android-device-testing.md)
 godot --headless -s src/server/server_main.gd -- --transport=enet --port=7777 --secret=dev-secret --server-id=local-1
 godot --headless -s tools/loadtest/client_swarm.gd -- --transport=enet --port=7777 --matches=1 --players=8 --duration=30   # 8-client swarm
 python3 tools/nettest/compare_transports.py --help           # transport comparison (needs local Nakama for the socket)
-godot                                                         # editor: offline prototype (1 human + 3 bots)
+godot                                                         # editor: launcher → offline prototype (1 human + 3 bots) or device tests
 ```
 
 

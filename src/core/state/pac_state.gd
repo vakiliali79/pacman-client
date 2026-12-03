@@ -13,6 +13,10 @@ var pellets_eaten: int = 0
 var ghosts_eaten: int = 0
 var rivals_eaten: int = 0
 var deaths: int = 0
+var bonuses_eaten: int = 0
+var streak: int = 0           ## points since the last death ("unbanked")
+var next_life_at: int = 0     ## score that awards the next extra life (0 = never)
+var slow: int = 0             ## pellet slowdown pending for the next move
 
 
 func write_to(buf: StreamPeerBuffer) -> void:
@@ -29,6 +33,10 @@ func write_to(buf: StreamPeerBuffer) -> void:
 	buf.put_u16(ghosts_eaten)
 	buf.put_u16(rivals_eaten)
 	buf.put_u16(deaths)
+	buf.put_u16(bonuses_eaten)
+	buf.put_32(streak)
+	buf.put_32(next_life_at)
+	buf.put_u8(slow)
 
 
 func read_from(buf: StreamPeerBuffer) -> void:
@@ -45,3 +53,7 @@ func read_from(buf: StreamPeerBuffer) -> void:
 	ghosts_eaten = buf.get_u16()
 	rivals_eaten = buf.get_u16()
 	deaths = buf.get_u16()
+	bonuses_eaten = buf.get_u16()
+	streak = buf.get_32()
+	next_life_at = buf.get_32()
+	slow = buf.get_u8()

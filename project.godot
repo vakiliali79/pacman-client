@@ -4,7 +4,8 @@ config_version=5
 [application]
 config/name="Pacman Arena (codename)"
 config/description="Codename build. Public title and assets will be original."
-run/main_scene="res://scenes/offline_prototype.tscn"
+run/main_scene="res://scenes/launcher.tscn"
+config/icon="res://icon.svg"
 config/features=PackedStringArray("4.7", "Mobile")
 
 [display]
@@ -21,5 +22,7 @@ pointing/emulate_touch_from_mouse=true
 common/physics_ticks_per_second=30
 
 [rendering]
+
+textures/vram_compression/import_etc2_astc=true
 renderer/rendering_method="mobile"
 renderer/rendering_method.mobile="mobile"

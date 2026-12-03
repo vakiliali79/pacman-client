@@ -28,7 +28,7 @@ func decide(sim: Simulation, slot: int) -> int:
 	blocked.resize(lvl.width * lvl.height)
 	if p.power_ticks == 0:
 		for g in sim.state.ghosts:
-			if g.mode != GhostState.MODE_CHASE:
+			if g.mode != GhostState.MODE_ACTIVE:
 				continue
 			for dy in range(-DANGER_RADIUS, DANGER_RADIUS + 1):
 				for dx in range(-DANGER_RADIUS, DANGER_RADIUS + 1):

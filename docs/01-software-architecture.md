@@ -105,21 +105,22 @@ Simulation (RefCounted)
 ### 4.2 Fixed tick
 
 * `Simulation.HZ = 30`. The driver (`session/`) accumulates real time and calls `step()` 0..N times per rendered frame (bounded catch-up). Rendering interpolates between the previous and current state using the leftover fraction.
-* Tick order (fixed, documented, tested):
-  1. Apply inputs (sorted by slot) → update each pac's *buffered intent*.
-  2. Mode pre-tick hook (timers, phase changes, spawns).
-  3. Ghost AI decides (only at tile centres / junctions).
-  4. Move all actors (pacs by slot, ghosts by id) — integer sub-tile movement, cornering window, tunnels.
-  5. Resolve pellet/item pickups (contested pickups: lowest *distance-to-centre*, tie → RNG from sim stream).
-  6. Resolve collisions pac↔ghost and pac↔pac (includes *crossing* detection so actors can never pass through each other between ticks).
-  7. Mode post-tick hook (scoring, deaths, respawn, end conditions).
-  8. Emit events; increment tick; optionally compute state hash.
+* Tick order (fixed, documented in `simulation.gd`, tested):
+  1. Apply inputs (by slot) → each pac's *buffered intent* (9 ticks).
+  2. Timers: power, shield, respawns (mode hook `on_pac_respawned`), ghost modes, scatter/chase phase (paused while any pac is powered), bonus item.
+  3. Move pacs (by slot): immediate reversal, late cornering, advance (decisions at tile centres, leftover budget carries on).
+  4. Move ghosts (by id): AI decision at each tile centre; tunnel/fright/house speeds.
+  5. Pickups: contested items go to the pac nearest the tile centre, exact ties → sim RNG.
+  6. Collisions pac↔ghost then pac↔pac, **sampled along each actor's path** (below).
+  7. Level clear (mode hook `on_level_cleared`: Classic loads the next level) or bonus spawn.
+  8. End check (`check_end`); increment tick.
+* **Collision model (sim v2).** Every actor's movement this tick is recorded as path segments; each path is sampled at 8 evenly spaced times and two actors collide if any pair of samples is closer than `collide_radius` (512 units, Manhattan, wrap-aware). Each sub-step moves ≤ 60 units, far below the radius, so actors can never pass through each other. The fuzzer checks this independently (order along a corridor never flips without a collision).
 
 ### 4.3 Fixed-point movement
 
 * Grid tiles are integers; actor position = last tile centre `(tx, ty)` + progress `prog ∈ [0, 1024)` towards the next tile in `dir` (`TILE = 1024` units). Implemented in `core/sim/movement.gd`.
 * Speeds are units/tick (e.g. pac base speed `330` ≈ 9.7 tiles/s at 30 Hz). Per-level speed modifiers are integer percentages applied with integer division (rounding defined).
-* Turning: an intent persists in a buffer for `TURN_BUFFER_TICKS` (default 9 ≈ 300 ms). A turn executes when the actor is within `CORNER_WINDOW` units of a tile centre where the target direction is open. Reversal is always immediate.
+* Turning: an intent persists in a buffer for `turn_buffer_ticks` (default 9 ≈ 300 ms) and executes at the next tile centre where the direction is open; distance left after reaching the centre continues in the new direction, so turning costs no speed. **Late cornering:** an intent arriving up to `corner_window` (200) units after passing a centre still takes that turn, keeping the distance travelled. Reversal is always immediate. Pacs stop against walls; only ghosts leaving or returning home may use the house gate.
 
 ### 4.4 Game modes
 
@@ -147,7 +148,7 @@ The sim returns a list of small immutable `SimEvent`s per tick (`PelletEaten`, `
 
 ### 4.7 Replays
 
-`Replay = {SIM_VERSION, GEN_VERSION, MatchConfig, input changes [(tick, slot, dir)], checkpoints [(tick, hash)], final hash}`. Inputs are stored only when they change, so a 5-minute run is a few KB. Same format offline and online.
+**Replay format v1** (`core/io/replay.gd`): `"PARP" | format | zstd(body) | SHA-256 trailer`; body = SIM/GEN versions, `MatchConfig` bytes, `Ruleset` bytes, level reference + checksum, inputs as per-slot run-length runs, checkpoints every 300 ticks (tick, 64-bit hash), final tick/hash/end reason/scores. The trailer only catches corruption; `ReplayVerifier` re-simulates and rejects any mismatch (inputs, checkpoints, final hash, scores, non-default ruleset, unknown level, structural tampering). 3-minute 8-player replays: 0.4–29 KB (bots press a key nearly every tick). Same format offline and online.
 
 ## 5. Session drivers (how the same core is used)
 

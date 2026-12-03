@@ -27,12 +27,12 @@ Meta loop: play → XP & stats → account level → cosmetic unlocks → leader
 | Entity | Description |
 |--------|-------------|
 | **Pac** (player avatar) | Moves on the grid at constant speed; cannot stop (classic feel) except against a wall. Each player has an original design and a colour. |
-| **Pellet** | +10. Small slowdown while eating (classic feel, tunable to 0). |
+| **Pellet** | +10. Optional slowdown on the tick after eating (`Ruleset.pellet_slow`, default 0). |
 | **Power orb** | +50. Ghosts become *frightened* for `frightened_ticks`; in multiplayer the eater becomes **Charged**. |
 | **Ghosts** (original designs) | AI hunters with personalities (see `07-ai-architecture.md`): **Stalker** (direct chase), **Ambusher** (targets ahead of you), **Flanker** (pincer with another ghost), **Drifter** (chases from afar, wanders up close). More types unlock at higher levels: **Warden** (guards power orbs), **Tracker** (follows your recent trail). |
-| **Bonus items** | Original collectible set (e.g. gems/relics) spawning twice per level at a neutral point; value grows with level. |
-| **Tunnels** | Wrap-around edges; ghosts slow down inside. |
-| **Ghost house** | Central spawn; ghosts leave on timers / pellet counts. |
+| **Bonus items** | Original collectible set (e.g. gems/relics) appearing at a neutral tile when 30 % and 70 % of the level's items are eaten, for 9.5 s; value 100 × tier, tier = level number (max 8). |
+| **Tunnels** | Wrap-around edges; ghosts move at 160 instead of 300 units/tick within 3 tiles of a wrapping edge. |
+| **Ghost house** | Central spawn behind a gate only ghosts can pass. Ghosts leave one at a time on timers (ghost *i* after 3 s × *i*); eaten ghosts return as eyes, wait 1 s, and leave again. Levels without a house respawn eaten ghosts after 5 s. |
 
 ## 4. Controls (Android)
 
@@ -52,10 +52,15 @@ Meta loop: play → XP & stats → account level → cosmetic unlocks → leader
 | Ghost eaten (chain within one power period) | 200 → 400 → 800 → 1600 |
 | Bonus item | 100 × tier (tier grows with level) |
 | Level clear | 1000 × level multiplier |
-| *Multiplayer:* rival pac eaten while Charged | 500 + 10 % of victim's unbanked score |
-| *Multiplayer:* death | lose unbanked streak bonus; respawn after 3 s with 2 s spawn shield |
+| *Multiplayer:* rival pac eaten while Charged | 500 + 10 % of the victim's **streak** (points scored since the victim's last death) |
+| *Multiplayer:* death | the streak resets to 0 (banked score is kept); respawn after 3 s with 2 s spawn shield |
+| Extra life (Classic) | every 10 000 points |
 
-Score is computed **only** by the simulation (`core/rules/scoring.gd`); UI just displays it.
+Contested pickups: when several pacs reach an item on the same tick, the one nearest the tile centre takes it; exact ties are decided by the simulation RNG.
+
+Classic death: the pac respawns at its spawn after 3 s with no shield, and (single player) every ghost returns to the house.
+
+Score is computed **only** by the simulation (`Simulation.award()`; every award emits a scoring event carrying its points, and the fuzzer checks score = sum of events); UI just displays it. All numbers live in `src/core/rules/ruleset.gd` (sim v2).
 
 ## 6. Game modes
 
