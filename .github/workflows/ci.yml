@@ -33,6 +33,8 @@ jobs:
         run: ./godot --headless --path . -s tests/run_tests.gd
       - name: UI flow smoke test
         run: ./godot --headless --path . -s tools/ui/ui_flow.gd
+      - name: Performance test smoke (exit 2 = below 60 FPS on the runner, accepted)
+        run: ./godot --headless --path . res://scenes/perf_test.tscn -- --perf-seconds=2 --quit-after-perf || [ $? -eq 2 ]
       - name: Determinism suite output
         run: ./godot --headless --path . -s tools/determinism/run_suite.gd -- determinism_${{ matrix.arch }}.json > /dev/null
       - uses: actions/upload-artifact@v4

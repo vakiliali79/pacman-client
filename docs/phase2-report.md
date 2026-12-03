@@ -1,0 +1,107 @@
+# Phase 2 report: playable offline game
+
+Branch `ccr-164bdcad-2r3scs` in both repositories; nothing merged to main,
+nothing deployed. GitHub Actions is still blocked by the billing lock, so all
+results come from local runs in the build container.
+
+**Open item: the 60 FPS measurement on the Xiaomi 2312DRA50G.** No phone or
+computer is attached to this environment. The APK contains an automated
+**Performance test** (main menu) and `tools/android/run_perf_test.sh`; see §5.
+
+The simulation core is **unchanged**: `SIM_VERSION` is still 2, the golden
+hashes (`sim_v2.json`) are identical, the 1 000-seed invariant fuzz is clean
+and the Phase 1 device-test plan passes on the Phase 2 build.
+
+## 1. Implemented
+
+| Area | What was built | Where |
+|---|---|---|
+| Game loop | `GameSession`: fixed 30 Hz step fed from any frame rate (catch-up capped at 4 ticks/frame, then the game slows instead of jumping); READY → PLAYING → LEVEL_CLEAR → … → GAME_OVER; pause/resume (also on app background, Android back, ESC/P); restart (new seed, or same seed); automatic level transitions with a 2.2 s level-clear screen; every tick's input recorded; replay saved on game over, restart and quit (last 20 kept in `user://replays`) | `src/game/` |
+| Levels | Two original 21×24 portrait mazes (house, gate, wrap tunnel, 4 power orbs, bonus tile), alternating per level; `LevelCatalog` names level *sets* (`classic:v1`) so the replay verifier rebuilds the same sequence | `src/levelgen/classic_mazes.gd`, `level_catalog.gd` |
+| Difficulty | Easy / Normal / Hard ruleset presets (Normal is exactly the default ruleset); AI skill per difficulty; the verifier accepts presets only when allowed (leaderboards: Normal only) | `src/core/rules/difficulty.gd`, `SimpleBot.with_skill` |
+| AI opponents | Classic: 0–3 AI rivals in the maze; Arena vs AI: 1–7 AI opponents, 3-minute free-for-all with placements. All AI players send ordinary input frames through the shared simulation | `GameSetup`, `SimpleBot` |
+| Maze rendering | Neon wall outlines with rounded inner/outer corners and merged lines, gate bar, wall colour per level; drawn once per level into a texture | `src/view/maze_layer.gd`, `game_view.gd` |
+| Items | Pellets in one MultiMesh (one draw call); pulsing power orbs with a rotating ring; hexagonal bonus gem with bobbing and expiry blink | `src/view/items_layer.gd` |
+| Actors | Interpolated between ticks: late corners routed through the tile centre, immediate reversals, tunnel exits slide out one edge and in at the other, respawns snap. Player drone (visor, eye, thruster, squash, bite pulse, power ring, shield blink); enemy mines (rotating spikes, eye looking where they move, frightened blob with flash before recovery, eyes-only when eaten, bobbing in the house) | `src/view/actors_layer.gd`, `interp.gd` |
+| Effects | Particle bursts, shock rings, score pop-ups, "+1 LIFE", maze flash on level clear, swipe ripple | `src/view/fx_layer.gd` |
+| Controls | Swipe anywhere (7/11/16 dp threshold, several turns per touch), optional D-pad (follows the finger's angle, held direction), keyboard; gold chevron shows the requested turn in the same frame; vibration on death (setting) | `src/input/` |
+| Screens | Main menu, Classic and Arena setup, settings (controls, swipe sensitivity, sound, vibration, FPS overlay, rotation), game screen with HUD (score, best / rank, level / time, lives), pause menu, level-clear banner, game-over / match-over screens with placements, performance test, device tests | `src/ui/` |
+| Audio | 10 original sound effects synthesized at startup (square/triangle/saw); pellet blips on a dedicated voice; sound toggle | `src/audio/sfx.gd` |
+| Android | Compatibility (GLES3) renderer, 60 FPS cap + V-Sync, portrait primary with landscape layout (auto-rotate setting), safe-area aware layout, low-processor mode in menus, pause and game over, screen kept on only while playing, VIBRATE permission only | `project.godot`, `export_presets.cfg` |
+| Diagnostics | FPS overlay (fps, frame avg/p99/max, sim step, draw calls, memory, swipe→tick latency); performance test (Classic solo + Arena 1+7 on autopilot, 45 s each, synthetic swipes through the real input path) | `src/ui/diagnostics_overlay.gd`, `src/ui/perf_test.gd`, `src/diagnostics/perf_probe.gd` |
+
+Decisions made under the execution rule (documented, not architectural):
+* **Renderer:** Compatibility instead of Mobile (Vulkan). The game is pure 2D; Compatibility has less per-frame overhead on phones and runs on GLES3-only devices. One-line revert in `project.godot` if the phone run says otherwise.
+* **Maze drawn to a texture** instead of the planned `ArrayMesh` + glow shader: same one-draw-call cost, antialiased, no shader.
+* The Phase 0 `LocalSession` prototype scene was replaced by `GameSession` + `GameScreen`.
+
+## 2. Screenshots
+
+Rendered by `tools/ui/ui_flow.gd` under Xvfb with the Compatibility renderer (720×1280 portrait; 13 in landscape), files in `docs/images/phase2/`:
+
+| | |
+|---|---|
+| ![](images/phase2/01_main_menu.png) Main menu | ![](images/phase2/02_classic_setup.png) Classic setup |
+| ![](images/phase2/04_classic_ready.png) Ready | ![](images/phase2/05_classic_power_up.png) Power-up (frightened mines) |
+| ![](images/phase2/06_classic_play_intent.png) Play, requested turn chevron | ![](images/phase2/07_pause_menu.png) Pause menu |
+| ![](images/phase2/08_level_clear.png) Level clear | ![](images/phase2/09_level_2_maze_b.png) Level 2 (maze B) |
+| ![](images/phase2/10_game_over.png) Game over | ![](images/phase2/11_arena_1v7_fps_overlay.png) Arena 1+7, FPS overlay |
+| ![](images/phase2/12_arena_results.png) Match results | ![](images/phase2/03_settings.png) Settings |
+
+![](images/phase2/13_landscape_classic_3_rivals.png)
+Landscape, Classic with 3 AI rivals.
+
+The FPS values visible in the overlay screenshot come from software OpenGL (llvmpipe) in the container and are not device data.
+
+## 3. Test results (local)
+
+| Suite | Result |
+|---|---|
+| Unit + integration + determinism (`tests/run_tests.gd`), x86_64 | **93 / 93 pass** (68 from Phase 1 + 25 new) |
+| New: `level_catalog_test` (4) | mazes well-formed (no dead ends, items reachable, tunnel, bonus), set alternates, Normal = default ruleset, verifier presets |
+| New: `game_session_test` (12) | same hashes at 60 Hz, 30 Hz, 144/90 Hz and jittery 4–63 ms frames (with and without scripted human input); ready; catch-up cap; pause/resume (no ticks, state and interpolation frozen, READY restored); restart (same seed = identical state; new seed); abandoned run saved; 4 level transitions with level-clear screens and alternating mazes; game over (replay verifies, END_LIVES); Arena full matches with 1 and 7 AI × 3 difficulties (everyone scores, replays verify); Classic with 3 rivals; held D-pad vs swipe input; 30-minute session with 49 game-overs and restarts (54 000 ticks, object count 1 756 → 1 756) |
+| New: `view_input_test` (9) | straight / late-corner / reversal / tunnel / teleport interpolation, swipe threshold and multi-turn swipes, D-pad sectors and dead zone, HUD number format, sound synthesis |
+| UI flow (`tools/ui/ui_flow.gd`) | **PASS**, 12 checks, 0 engine/script errors (menus, ready, play, pause, resume, restart, level clear → next level, game over → play again, Arena 1+7 to results, landscape layout) |
+| Invariant fuzz, 1 000 seeds, x86_64 | **0 violations** (550 800 ticks) |
+| Exported pack (= APK scripts), device-test plan | x86_64 **pass**; ARM64 (qemu) **pass** (determinism vs `sim_v2.json`, replays, 50 fuzz seeds) |
+| Go (`go vet`, `go test`) | pass (no backend code change) |
+| Rendered soak (perf test, 2 × 4 min, Xvfb) | see §5 |
+
+## 4. APK
+
+`build/android/pacman-arena-phase2-debug.apk` (attached to the report message; not committed): 57.8 MB, debug-signed, `arm64-v8a` + `armeabi-v7a`, package `dev.codename.pacmanarena.proto`, version 0.2.0-phase2 (code 3), permissions: VIBRATE only. Build: `godot --headless --export-debug "Android" build/android/pacman-arena-phase2-debug.apk`.
+
+## 5. Performance
+
+### Real device (Xiaomi 2312DRA50G)
+
+**Not measured yet** (no device attached). To measure: main menu → **Performance test** (about 1 min 40 s; report copied to the clipboard), or `tools/android/run_perf_test.sh`. Pass: ≥ 57 FPS average and frame p95 ≤ 20 ms in both runs.
+
+### Build container (not device data)
+
+Draw calls per frame (Compatibility renderer, from the UI flow):
+
+| Screen | Draw calls |
+|---|---|
+| Arena 1+7 before the render optimizations | 1 236 |
+| Main menu / settings | 23–36 |
+| Classic gameplay | 64–104 |
+| Level clear | 46 |
+| Game over / pause (with overlay) | 116–166 |
+| Arena 1+7 | 152 |
+| Landscape, Classic + 3 rivals, during effects | 257 |
+
+SOAK_TABLE
+
+Simulation cost is unchanged from Phase 1 (golden hashes identical); on the Xiaomi the Phase 1 device run passed its 1 ms step budget.
+
+## 6. Remaining issues
+
+1. **60 FPS on the Xiaomi is unverified** until the performance test is run there.
+2. The bots (`SimpleBot`) are weak: the autopilot loses a Classic game in ~37 s on average, so AI rivals are easy to beat on Normal and Hard. Real AI is Phase 4.
+3. CI is still blocked; the new CI steps (UI flow, perf smoke) have never run on GitHub.
+4. Only two hand-made mazes; procedural levels are Phase 3.
+5. Battery drain over 10 minutes is not measured (needs the phone).
+6. The touch latency measured is engine-side (event → tick); digitizer latency is not included.
+7. The APK is a 57.8 MB debug build with two ABIs; a release build will be smaller.
+8. No tutorial or first-run screen yet; no music (sound effects only).

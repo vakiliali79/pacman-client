@@ -9,6 +9,7 @@ const RUNS := [
 	{"name": "arena_1v7", "mode": "arena", "ai": 7, "seconds": 45.0},
 ]
 
+var _runs: Array = RUNS.duplicate(true)
 var _results := {}
 var _index := 0
 var _screen: GameScreen
@@ -24,17 +25,17 @@ func _ready() -> void:
 		if a.begins_with("--perf-seconds="):
 			seconds = a.trim_prefix("--perf-seconds=").to_float()
 	if seconds > 0.0:
-		for r in RUNS:
+		for r in _runs:
 			r["seconds"] = seconds
 	_results = {"device": PerfProbe.device_info(), "runs": {}}
 	_next()
 
 
 func _next() -> void:
-	if _index >= RUNS.size():
+	if _index >= _runs.size():
 		_finish()
 		return
-	var r: Dictionary = RUNS[_index]
+	var r: Dictionary = _runs[_index]
 	var setup := GameSetup.classic(Difficulty.NORMAL) if r["mode"] == "classic" else GameSetup.arena(Difficulty.NORMAL, r["ai"])
 	setup.seed = 1000 + _index
 	_screen = GameScreen.new()
@@ -45,7 +46,7 @@ func _next() -> void:
 
 
 func _on_run_done(summary: Dictionary) -> void:
-	var r: Dictionary = RUNS[_index]
+	var r: Dictionary = _runs[_index]
 	summary["target_fps"] = 60
 	summary["pass_60fps"] = summary["fps_avg"] >= 57.0 and summary["frame_ms_p95"] <= 20.0
 	_results["runs"][r["name"]] = summary
