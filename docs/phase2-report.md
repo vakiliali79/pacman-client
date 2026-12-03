@@ -61,11 +61,11 @@ The FPS values visible in the overlay screenshot come from software OpenGL (llvm
 | New: `level_catalog_test` (4) | mazes well-formed (no dead ends, items reachable, tunnel, bonus), set alternates, Normal = default ruleset, verifier presets |
 | New: `game_session_test` (12) | same hashes at 60 Hz, 30 Hz, 144/90 Hz and jittery 4–63 ms frames (with and without scripted human input); ready; catch-up cap; pause/resume (no ticks, state and interpolation frozen, READY restored); restart (same seed = identical state; new seed); abandoned run saved; 4 level transitions with level-clear screens and alternating mazes; game over (replay verifies, END_LIVES); Arena full matches with 1 and 7 AI × 3 difficulties (everyone scores, replays verify); Classic with 3 rivals; held D-pad vs swipe input; 30-minute session with 49 game-overs and restarts (54 000 ticks, object count 1 756 → 1 756) |
 | New: `view_input_test` (9) | straight / late-corner / reversal / tunnel / teleport interpolation, swipe threshold and multi-turn swipes, D-pad sectors and dead zone, HUD number format, sound synthesis |
-| UI flow (`tools/ui/ui_flow.gd`) | **PASS**, 12 checks, 0 engine/script errors (menus, ready, play, pause, resume, restart, level clear → next level, game over → play again, Arena 1+7 to results, landscape layout) |
+| UI flow (`tools/ui/ui_flow.gd`) | **PASS**, 22 checks under Xvfb (21 headless, where the landscape check is skipped), 0 engine/script errors: menus, ready, play, real touch swipes in four directions (registered before the tick, applied on the next tick), D-pad press and release by a second finger, pause, resume, restart, level clear → next level, game over → play again, Arena 1+7 to results, landscape layout |
 | Invariant fuzz, 1 000 seeds, x86_64 | **0 violations** (550 800 ticks) |
 | Exported pack (= APK scripts), device-test plan | x86_64 **pass**; ARM64 (qemu) **pass** (determinism vs `sim_v2.json`, replays, 50 fuzz seeds) |
 | Go (`go vet`, `go test`) | pass (no backend code change) |
-| Rendered soak (perf test, 2 × 4 min, Xvfb) | see §5 |
+| Rendered soak (perf test, 2 × 4 min) and 2 × 60 s run with swipes, Xvfb | see §5 |
 
 ## 4. APK
 
@@ -91,7 +91,18 @@ Draw calls per frame (Compatibility renderer, from the UI flow):
 | Arena 1+7 | 152 |
 | Landscape, Classic + 3 rivals, during effects | 257 |
 
-SOAK_TABLE
+Performance test under Xvfb with **llvmpipe software OpenGL** in the 4-core cloud container (debug build, 720×1280). This says the game loop and renderer hold 60 FPS without a GPU; **it is not device data**.
+
+| Run | FPS avg | Frame p50 / p95 / p99 | Frame max | Frames > 25 ms | Draw calls avg | Static mem peak | Sim step avg / p99 | Swipes measured | Swipe → tick avg / max | Objects start → end |
+|---|---|---|---|---|---|---|---|---|---|---|
+| Classic solo, 240 s soak | 59.9 | 16.67 / 16.67 / 16.67 ms | 123 ms | 0.06 % | 49.5 | 44.9 MB | 0.125 / 0.247 ms | 0 (see note) | – | 1 687 → 1 696 |
+| Arena 1+7, 240 s soak | 60.0 | 16.67 / 16.67 / 16.67 ms | 45.6 ms | 0.04 % | 76.5 | 45.1 MB | 0.249 / 0.524 ms | 0 (see note) | – | 1 718 → 1 730 |
+| Classic solo, 60 s, after the touch fix | 60.0 | 16.67 / 16.67 / 16.67 ms | 20.5 ms | 0 % | 55.8 | 44.8 MB | 0.125 / 0.256 ms | 147 | 11.5 / 333 ms | 1 687 → 1 693 |
+| Arena 1+7, 60 s, after the touch fix | 60.0 | 16.67 / 16.67 / 16.67 ms | 16.7 ms | 0 % | 78.5 | 44.9 MB | 0.244 / 0.498 ms | 149 | 9.2 / 283 ms | 1 716 → 1 724 |
+
+Files: `results/phase2/soak_8min_xvfb_llvmpipe.json`, `results/phase2/perf_60s_xvfb_llvmpipe_touchfix.json`.
+
+Note on touch: the soak found **0 swipes measured**. The game screen's root Control used the default `MOUSE_FILTER_STOP`, so it swallowed the touch (through Godot's emulated mouse) before `SwipeInput._unhandled_input` saw it. Fixed: the game screen and perf-test roots now ignore the mouse, and the D-pad reads raw `InputEventScreenTouch`/`Drag` in `_input` so a second finger works. The UI flow now drives real touch events through `Input.parse_input_event`. Swipe → tick averages 9–12 ms; the ~300 ms maxima are swipes made during the 1.5 s READY countdown, which wait for play to start. That is expected, not lag. The pre-fix soak frame-time figures remain valid: the fix only changes input routing.
 
 Simulation cost is unchanged from Phase 1 (golden hashes identical); on the Xiaomi the Phase 1 device run passed its 1 ms step budget.
 
@@ -102,6 +113,6 @@ Simulation cost is unchanged from Phase 1 (golden hashes identical); on the Xiao
 3. CI is still blocked; the new CI steps (UI flow, perf smoke) have never run on GitHub.
 4. Only two hand-made mazes; procedural levels are Phase 3.
 5. Battery drain over 10 minutes is not measured (needs the phone).
-6. The touch latency measured is engine-side (event → tick); digitizer latency is not included.
+6. The touch latency measured is engine-side (event → tick); digitizer latency is not included. Touch on a real screen has been checked only through synthetic events since the routing fix; please confirm swipe and D-pad on the phone.
 7. The APK is a 57.8 MB debug build with two ABIs; a release build will be smaller.
 8. No tutorial or first-run screen yet; no music (sound effects only).
