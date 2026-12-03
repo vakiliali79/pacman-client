@@ -6,7 +6,9 @@ extends Control
 ##
 ## bench_seconds > 0 turns it into a performance run: the player's slot is
 ## on autopilot, game overs restart at once, and `finished` reports the
-## frame statistics after that many measured seconds.
+## frame statistics after that many measured seconds. Frame-rate runs inject
+## no input at all; with bench_inject the run instead measures the swipe
+## pipeline with synthetic swipes (see _synthetic_swipe).
 
 signal finished(result: Dictionary)
 
@@ -17,6 +19,8 @@ static var next_setup: GameSetup
 
 var setup: GameSetup
 var bench_seconds := 0.0
+## Performance test input run: inject synthetic swipes and report them.
+var bench_inject := false
 var session: GameSession
 var view := GameView.new()
 var hud := Hud.new()
@@ -38,6 +42,10 @@ var _synthetic_n := 0
 ## (session.inputs_applied counts those that reached a tick).
 var swipes_injected := 0
 var swipes_recognized := 0
+## Mouse-button events seen during a performance run. Real taps or touch-to-
+## mouse emulation would show up here; synthetic swipes must produce none.
+var mouse_clicks_seen := 0
+var _injecting := false
 
 
 func _ready() -> void:
@@ -141,6 +149,9 @@ func _safe_rect(vp: Vector2) -> Rect2:
 # --- frame -----------------------------------------------------------------------
 
 func _process(delta: float) -> void:
+	if probe != null and not _done and bench_inject:
+		# before the ticks, like real touches (delivered at the frame start)
+		_synthetic_swipe(delta)
 	var n := session.advance(delta)
 	hud.refresh(session, _best)
 	var was := touch_fx.active()
@@ -148,57 +159,75 @@ func _process(delta: float) -> void:
 	if was or touch_fx.active():
 		touch_fx.queue_redraw()
 	if probe != null and not _done:
-		_synthetic_swipe(delta)
 		probe.frame(delta, session, n)
 		if probe.measured_seconds() >= bench_seconds:
 			_done = true
 			var sm := probe.summary()
-			sm["swipes_injected"] = swipes_injected
-			sm["swipes_recognized"] = swipes_recognized
+			sm["input_injected"] = bench_inject
+			sm["mouse_clicks_seen"] = mouse_clicks_seen
+			if bench_inject:
+				sm["swipes_injected"] = swipes_injected
+				sm["swipes_recognized"] = swipes_recognized
+			else:
+				for k in ["swipes_measured", "swipe_to_tick_ms_avg", "swipe_to_tick_ms_max"]:
+					sm.erase(k)
 			finished.emit(sm)
 
 
-## Performance test: a synthetic swipe every 0.4 s through the real input
-## pipeline (Input -> SwipeInput -> GameSession), to measure swipe-to-tick
-## latency on the device. The autopilot still steers.
+func _input(event: InputEvent) -> void:
+	if probe != null and event is InputEventMouseButton:
+		mouse_clicks_seen += 1
+
+
+## Performance test input run: a synthetic swipe every 0.4 s, measuring
+## swipe -> tick latency. The autopilot still steers, so the swipes change
+## nothing in the game.
 ##
-## Input.parse_input_event takes window (screen) coordinates, like a real
-## finger. On a phone the window is larger than the 720-wide canvas, so the
-## points are mapped through the viewport's final transform; without that the
-## drag shrank below the swipe threshold and no swipe was recognised.
+## The touches go to this viewport with Viewport.push_input, in canvas
+## coordinates: they take the same in-engine path as a finger (_input of the
+## D-pad, the GUI, then SwipeInput) but never pass through the OS-level
+## Input.parse_input_event. That call (used before) also produced emulated
+## mouse clicks for every touch (touch-to-mouse emulation), which could hit
+## whatever lay under the point, and on a phone its window coordinates had
+## to be rescaled. No ripple is drawn for synthetic swipes.
 func _synthetic_swipe(delta: float) -> void:
+	if session.phase != GameSession.Phase.PLAYING:
+		return   # a swipe during READY / level clear waits for play: not latency
 	_synthetic_t += delta
-	if _synthetic_t < 0.4:
+	# 0.40 / 0.417 / 0.433 s: a fixed 0.4 s (24 frames) always hit the same
+	# frame parity relative to the 30 Hz tick, so the latency sampled only
+	# tick frames (0 ms) or only the others
+	if _synthetic_t < 0.4 + (_synthetic_n % 3) / 60.0:
 		return
 	_synthetic_t = 0.0
 	_synthetic_n += 1
-	var xf := get_viewport().get_final_transform()
-	var at_c := get_viewport_rect().size * Vector2(0.5, 0.4)
-	var v_c := Vector2.from_angle(_synthetic_n * PI / 2.0) * swipe.threshold_px() * 1.5
-	var at := xf * at_c
-	var v := xf * (at_c + v_c) - at
+	var at := get_viewport_rect().size * Vector2(0.5, 0.4)
+	var v := Vector2.from_angle(_synthetic_n * PI / 2.0) * swipe.threshold_px() * 1.5
 	swipes_injected += 1
+	_injecting = true
+	var vp := get_viewport()
 	var down := InputEventScreenTouch.new()
 	down.index = 0
 	down.position = at
 	down.pressed = true
-	Input.parse_input_event(down)
+	vp.push_input(down, true)
 	var drag := InputEventScreenDrag.new()
 	drag.index = 0
 	drag.position = at + v
 	drag.relative = v
-	Input.parse_input_event(drag)
+	vp.push_input(drag, true)
 	var up := InputEventScreenTouch.new()
 	up.index = 0
 	up.position = at + v
 	up.pressed = false
-	Input.parse_input_event(up)
+	vp.push_input(up, true)
+	_injecting = false
 
 
 func _on_swipe(d: int) -> void:
 	swipes_recognized += 1
 	session.push_dir(d)
-	if _last_touch.x >= 0.0:
+	if _last_touch.x >= 0.0 and not _injecting:
 		touch_fx.ring(_last_touch, Palette.ACCENT, 1.0, 0.25)
 
 

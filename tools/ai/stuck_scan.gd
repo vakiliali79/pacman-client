@@ -1,0 +1,133 @@
+extends SceneTree
+## Long AI-only runs that look for NPCs that stop making progress.
+##
+##   godot --headless -s tools/ai/stuck_scan.gd -- [--minutes=10] [--out=path.json] [--legacy]
+##
+## --legacy runs the bots without `stable_nav` (the Phase 2 behaviour) for comparison.
+##
+## Every pac is a SimpleBot at the run's difficulty, so rivals and ghosts are
+## all NPCs. Covers Classic on maze A and maze B (0 and 3 rivals), Arena on
+## its maze (1 and 7 bots), all difficulties. A game that ends restarts with
+## the next seed until the time budget is used. Exit code 1 if any episode is
+## found.
+
+const MAZES := ["A", "B"]
+
+
+func _initialize() -> void:
+	var minutes := 10.0
+	var out := ""
+	var legacy := "--legacy" in OS.get_cmdline_user_args()
+	for a in OS.get_cmdline_user_args():
+		if a.begins_with("--minutes="):
+			minutes = a.trim_prefix("--minutes=").to_float()
+		elif a.begins_with("--out="):
+			out = a.trim_prefix("--out=")
+	var ticks_per_config := int(minutes * 60.0 * Simulation.HZ)
+	var report := {"legacy_bots": legacy, "minutes_per_config": minutes, "configs": [], "sim_version": SimVersion.SIM_VERSION}
+	var total := 0
+	var t0 := Time.get_ticks_msec()
+	for cfg: Dictionary in configs():
+		cfg["legacy"] = legacy
+		var r := run_config(cfg, ticks_per_config)
+		report["configs"].append(r)
+		total += r["episodes"]
+		print("STUCK_SCAN %-26s ticks %6d games %3d levels %3d  frozen %d circling %d housed %d | bot recovery: %d detected, %d detours done" % [
+			r["name"], r["ticks"], r["games"], r["levels_cleared"], r["frozen"], r["circling"], r["housed"], r["bot_stuck_detected"], r["bot_recoveries"]])
+		for s in r["samples"]:
+			print("    ", s)
+	report["episodes"] = total
+	report["wall_seconds"] = (Time.get_ticks_msec() - t0) / 1000.0
+	if out != "":
+		var f := FileAccess.open(out, FileAccess.WRITE)
+		f.store_string(JSON.stringify(report, " "))
+	print("STUCK_SCAN %s: %d episodes in %d configs, %.0f s" % ["PASS" if total == 0 else "FAIL", total, report["configs"].size(), report["wall_seconds"]])
+	quit(0 if total == 0 else 1)
+
+
+static func configs() -> Array[Dictionary]:
+	var list: Array[Dictionary] = []
+	for d in [Difficulty.EASY, Difficulty.NORMAL, Difficulty.HARD]:
+		for maze in [0, 1]:
+			for rivals in [0, 3]:
+				list.append({"name": "classic_%s_%dr_%s" % [MAZES[maze], rivals, Difficulty.NAMES[d].to_lower()],
+						"mode": MatchConfig.MODE_CLASSIC, "difficulty": d, "pacs": 1 + rivals, "maze": maze})
+		for bots in [1, 7]:
+			list.append({"name": "arena_1v%d_%s" % [bots, Difficulty.NAMES[d].to_lower()],
+					"mode": MatchConfig.MODE_ARENA_FFA, "difficulty": d, "pacs": 1 + bots, "maze": -1})
+	return list
+
+
+## Builds one game. Classic starts on the requested maze and alternates from
+## there, like the real level set shifted by one when maze = 1.
+static func new_game(cfg: Dictionary, seed_value: int) -> Dictionary:
+	var mc := MatchConfig.new()
+	mc.mode = cfg["mode"]
+	mc.ruleset = Difficulty.ruleset(mc.mode, cfg["difficulty"])
+	mc.seed = seed_value
+	mc.player_count = cfg["pacs"]
+	var sim: Simulation
+	if mc.mode == MatchConfig.MODE_CLASSIC:
+		var shift: int = cfg["maze"]
+		sim = Simulation.new(mc, ClassicMazes.maze(shift), func(i: int) -> LevelData: return ClassicMazes.maze(i + shift))
+	else:
+		sim = LevelCatalog.new_simulation(mc, TestMazes.REF_ARENA_8P)
+	var bots: Array[SimpleBot] = []
+	for i in mc.player_count:
+		var b := SimpleBot.with_skill(cfg["difficulty"], seed_value * 31 + i)
+		b.stable_nav = not cfg.get("legacy", false)
+		bots.append(b)
+	return {"sim": sim, "bots": bots}
+
+
+static func run_config(cfg: Dictionary, ticks: int) -> Dictionary:
+	var mon := NavMonitor.new(cfg["name"])
+	var done := 0
+	var games := 0
+	var seed_value := 1
+	var levels := 0
+	var detected := 0
+	var recovered := 0
+	while done < ticks:
+		var g := new_game(cfg, seed_value)
+		var sim: Simulation = g["sim"]
+		var bots: Array[SimpleBot] = g["bots"]
+		games += 1
+		mon = _fresh_window(mon)
+		while not sim.state.ended and done < ticks:
+			var f := InputFrame.new(bots.size())
+			for i in bots.size():
+				f.set_dir(i, bots[i].decide(sim, i))
+			for e in sim.step(f):
+				if e.type == SimEvent.Type.LEVEL_CLEARED:
+					levels += 1
+			mon.observe(sim)
+			done += 1
+			# Classic: the scan only needs NPC movement, so a game whose pacs
+			# are all out ends here
+			if cfg["mode"] == MatchConfig.MODE_CLASSIC and _all_out(sim):
+				break
+		for b in bots:
+			detected += b.stuck_detected
+			recovered += b.recoveries_done
+		seed_value += 1
+	return {"name": cfg["name"], "ticks": done, "games": games, "levels_cleared": levels,
+			"frozen": mon.frozen, "circling": mon.circling, "housed": mon.housed,
+			"episodes": mon.total(), "samples": mon.samples, "bot_stuck_detected": detected, "bot_recoveries": recovered}
+
+
+## Keeps the counters but forgets per-actor history (new game, new actors).
+static func _fresh_window(mon: NavMonitor) -> NavMonitor:
+	var m := NavMonitor.new(mon._label)
+	m.frozen = mon.frozen
+	m.circling = mon.circling
+	m.housed = mon.housed
+	m.samples = mon.samples
+	return m
+
+
+static func _all_out(sim: Simulation) -> bool:
+	for p in sim.state.pacs:
+		if p.alive or p.lives > 0:
+			return false
+	return true

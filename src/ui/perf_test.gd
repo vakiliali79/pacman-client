@@ -1,12 +1,21 @@
 extends Control
 ## Device performance test: plays real game screens on autopilot (rendering,
-## effects and sound pipeline included) and records frame times. The JSON
-## report is shown, copied to the clipboard, saved to
+## effects and sound pipeline included). Fully automatic, no touch needed.
+## * Frame-rate runs ("runs"): no input is injected; they give the 60 FPS
+##   verdict ("pass").
+## * Input runs ("input_runs"), afterwards and separate: synthetic swipes,
+##   pushed into the game viewport (no OS-level touches, no emulated mouse
+##   clicks, nothing drawn), measure the swipe pipeline: injected ->
+##   recognised -> applied on a tick, and swipe-to-tick latency
+##   ("swipe_check_pass").
+## The JSON report is shown, copied to the clipboard, saved to
 ## user://perf_results.json and printed to logcat as PERF_RESULT.
 
 const RUNS := [
-	{"name": "classic_solo", "mode": "classic", "ai": 0, "seconds": 45.0},
-	{"name": "arena_1v7", "mode": "arena", "ai": 7, "seconds": 45.0},
+	{"name": "classic_solo", "mode": "classic", "ai": 0, "seconds": 45.0, "inject": false},
+	{"name": "arena_1v7", "mode": "arena", "ai": 7, "seconds": 45.0, "inject": false},
+	{"name": "input_classic", "mode": "classic", "ai": 0, "seconds": 10.0, "inject": true},
+	{"name": "input_arena", "mode": "arena", "ai": 7, "seconds": 10.0, "inject": true},
 ]
 
 var _runs: Array = RUNS.duplicate(true)
@@ -20,7 +29,7 @@ func _ready() -> void:
 	theme = UiTheme.get_theme()
 	OS.low_processor_usage_mode = false
 	set_anchors_preset(Control.PRESET_FULL_RECT)
-	mouse_filter = Control.MOUSE_FILTER_IGNORE   # let swipes through to the game screen
+	mouse_filter = Control.MOUSE_FILTER_IGNORE   # never in the way of the game screen
 	var seconds := -1.0
 	for a in OS.get_cmdline_user_args():
 		if a.begins_with("--perf-seconds="):
@@ -28,7 +37,7 @@ func _ready() -> void:
 	if seconds > 0.0:
 		for r in _runs:
 			r["seconds"] = seconds
-	_results = {"device": PerfProbe.device_info(), "runs": {}}
+	_results = {"device": PerfProbe.device_info(), "runs": {}, "input_runs": {}}
 	_next()
 
 
@@ -47,21 +56,26 @@ func _next() -> void:
 	_screen = GameScreen.new()
 	_screen.setup = setup
 	_screen.bench_seconds = r["seconds"]
+	_screen.bench_inject = r["inject"]
 	_screen.finished.connect(_on_run_done)
 	add_child(_screen)
 
 
 func _on_run_done(summary: Dictionary) -> void:
 	var r: Dictionary = _runs[_index]
-	summary["target_fps"] = 60
-	summary["pass_60fps"] = summary["fps_avg"] >= 57.0 and summary["frame_ms_p95"] <= 20.0
-	# instrumentation check (separate from the FPS verdict): every injected
-	# swipe is recognised, and most reach a tick (swipes during READY or a
-	# level-clear banner are merged into the first tick after it)
-	summary["swipe_check_pass"] = summary["swipes_injected"] > 0 \
-			and summary["swipes_recognized"] >= summary["swipes_injected"] \
-			and summary["swipes_measured"] >= int(summary["swipes_recognized"] * 0.7)
-	_results["runs"][r["name"]] = summary
+	if r["inject"]:
+		# every injected swipe is recognised, most reach a tick (swipes during
+		# READY or a level-clear banner merge into the first tick after it),
+		# and no mouse clicks were generated
+		summary["swipe_check_pass"] = summary["swipes_injected"] > 0 \
+				and summary["swipes_recognized"] >= summary["swipes_injected"] \
+				and summary["swipes_measured"] >= int(summary["swipes_recognized"] * 0.7) \
+				and summary["mouse_clicks_seen"] == 0
+		_results["input_runs"][r["name"]] = summary
+	else:
+		summary["target_fps"] = 60
+		summary["pass_60fps"] = summary["fps_avg"] >= 57.0 and summary["frame_ms_p95"] <= 20.0
+		_results["runs"][r["name"]] = summary
 	_screen.queue_free()
 	_screen = null
 	_index += 1
@@ -74,8 +88,8 @@ func _finish() -> void:
 		ok = ok and _results["runs"][k]["pass_60fps"]
 	_results["pass"] = ok
 	var swipes_ok := true
-	for k in _results["runs"]:
-		swipes_ok = swipes_ok and _results["runs"][k]["swipe_check_pass"]
+	for k in _results["input_runs"]:
+		swipes_ok = swipes_ok and _results["input_runs"][k]["swipe_check_pass"]
 	_results["swipe_check_pass"] = swipes_ok
 	var json := JSON.stringify(_results, " ")
 	print("PERF_RESULT " + JSON.stringify(_results))
@@ -91,6 +105,7 @@ func _finish() -> void:
 	add_child(bg)
 	var scroll := ScrollContainer.new()
 	scroll.set_anchors_preset(Control.PRESET_FULL_RECT)
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED   # wrap, never cut lines off
 	add_child(scroll)
 	var box := VBoxContainer.new()
 	box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -100,10 +115,16 @@ func _finish() -> void:
 	for k in _results["runs"]:
 		var s: Dictionary = _results["runs"][k]
 		box.add_child(UiTheme.label("%s: %.1f fps, frame p95 %.1f ms, p99 %.1f ms, >25 ms %.2f %%" % [k, s["fps_avg"], s["frame_ms_p95"], s["frame_ms_p99"], s["frames_over_25ms_pct"]], 24, Palette.TEXT))
-		box.add_child(UiTheme.label("  swipes %d injected, %d recognised, %d applied, %.1f ms avg -> %s" % [s["swipes_injected"], s["swipes_recognized"], s["swipes_measured"], s["swipe_to_tick_ms_avg"], "OK" if s["swipe_check_pass"] else "CHECK FAILED"], 22, Palette.TEXT if s["swipe_check_pass"] else Palette.WARN))
+	box.add_child(UiTheme.label("INPUT PIPELINE: %s" % ("OK" if swipes_ok else "CHECK FAILED"), 30, Palette.ACCENT if swipes_ok else Palette.WARN))
+	for k in _results["input_runs"]:
+		var s: Dictionary = _results["input_runs"][k]
+		box.add_child(UiTheme.label("%s: swipes %d injected, %d recognised, %d applied, %.1f ms avg, %d mouse clicks" % [k, s["swipes_injected"], s["swipes_recognized"], s["swipes_measured"], s["swipe_to_tick_ms_avg"], s["mouse_clicks_seen"]], 22, Palette.TEXT if s["swipe_check_pass"] else Palette.WARN))
 	box.add_child(UiTheme.label("Report copied to the clipboard.", 22, Palette.TEXT_DIM))
+	for c in box.get_children():
+		(c as Label).autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	var l := UiTheme.label(json, 16, Palette.TEXT_DIM)
 	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	l.autowrap_mode = TextServer.AUTOWRAP_ARBITRARY
 	box.add_child(l)
 	box.add_child(UiTheme.button("Back", func() -> void: get_tree().change_scene_to_file("res://scenes/main_menu.tscn")))
 	if "--quit-after-perf" in OS.get_cmdline_user_args():

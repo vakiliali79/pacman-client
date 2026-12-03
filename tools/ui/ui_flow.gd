@@ -260,28 +260,43 @@ func _run() -> void:
 	_check(gs.session.phase == GameSession.Phase.GAME_OVER, "arena match over")
 	await _shot("12_arena_results")
 	GameSettings.show_fps = false
-	# --- performance-test swipe instrumentation, both modes. The window here is
-	# not the 720-wide canvas size (as on a phone), which is what broke it.
+	# --- performance test, both modes, at the Xiaomi's window size (1220 x
+	# 2712, wider than the 720 canvas; OS-level injection broke there).
+	# Frame-rate runs inject nothing; input runs inject swipes that are all
+	# recognised and applied, without any mouse click or visible ripple.
 	var old_size := root.get_window().size
-	root.get_window().size = Vector2i(1220, 2712)   # Xiaomi 2312DRA50G: window wider than the canvas
+	root.get_window().size = Vector2i(1220, 2712)   # Xiaomi 2312DRA50G
 	await _frames(3)
 	print("UI_FLOW bench window %s, canvas->window scale %.3f" % [root.get_window().size, root.get_final_transform().get_scale().x])
 	for bench: GameSetup in [GameSetup.classic(Difficulty.NORMAL), GameSetup.arena(Difficulty.NORMAL, 7)]:
-		bench.seed = 5
-		await _clear_root()
-		gs = load("res://scenes/game.tscn").instantiate()
-		gs.setup = bench
-		gs.bench_seconds = 600.0
-		root.add_child(gs)
-		gs.session.advance(GameSession.READY_SECONDS + 0.01)
-		for k in 3000:
-			await _frames(1)
-			if gs.swipes_injected >= 4:
-				break
-		await _frames(3)
 		var mode_name := "classic" if bench.mode == MatchConfig.MODE_CLASSIC else "arena"
-		_check(gs.swipes_injected >= 4 and gs.swipes_recognized == gs.swipes_injected and gs.session.inputs_applied >= gs.swipes_recognized - 1,
-				"perf-test swipes recognised and applied in %s (%d injected, %d recognised, %d applied)" % [mode_name, gs.swipes_injected, gs.swipes_recognized, gs.session.inputs_applied])
+		for inject: bool in [false, true]:
+			var b := bench.duplicate_setup()
+			b.seed = 5
+			await _clear_root()
+			gs = load("res://scenes/game.tscn").instantiate()
+			gs.setup = b
+			gs.bench_seconds = 600.0
+			gs.bench_inject = inject
+			root.add_child(gs)
+			gs.session.advance(GameSession.READY_SECONDS + 0.01)
+			var ripple := false
+			var frames := 0
+			for k in 3000:
+				await _frames(1)
+				frames += 1
+				ripple = ripple or gs.touch_fx.active()
+				if (inject and gs.swipes_injected >= 6) or (not inject and frames >= 150):
+					break
+			await _frames(3)
+			if inject:
+				_check(gs.swipes_injected >= 6 and gs.swipes_recognized == gs.swipes_injected and gs.session.inputs_applied == gs.swipes_recognized,
+						"perf input run (%s): swipes all recognised and applied (%d injected, %d recognised, %d applied)" % [mode_name, gs.swipes_injected, gs.swipes_recognized, gs.session.inputs_applied])
+				_check(gs.mouse_clicks_seen == 0 and not ripple,
+						"perf input run (%s): no mouse clicks (%d) and no visible ripple" % [mode_name, gs.mouse_clicks_seen])
+			else:
+				_check(gs.swipes_injected == 0 and gs.swipes_recognized == 0 and gs.mouse_clicks_seen == 0 and gs.session.inputs_applied == 0,
+						"perf frame-rate run (%s): no input injected" % mode_name)
 	root.get_window().size = old_size
 	await _frames(3)
 	# --- landscape

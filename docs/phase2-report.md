@@ -214,3 +214,146 @@ Changed since 0.2.0-phase2: only the Performance test's synthetic swipes and its
 1. Re-run **Performance test** on 0.2.1-phase2 and paste the report. Expected: `swipe_check_pass: true` in both runs, about 110–120 swipes injected and recognised per 45 s run, and FPS unchanged.
 2. The battery and 20–30 min stability steps in [`phase2-battery-stability.md`](phase2-battery-stability.md).
 3. The manual items of [`phase2-device-checklist.md`](phase2-device-checklist.md) (swipe, D-pad, pause/background, gameplay).
+
+## 9. Stabilisation pass: NPC navigation and Performance-test input (build 0.2.2-phase2)
+
+Two issues from the Xiaomi test. Both fixes are outside the simulation core: `src/core` is untouched, `SIM_VERSION` is still 2 and the golden hashes (`sim_v2.json`) still match.
+
+### Issue 1: NPCs getting stuck
+
+**Investigation.** I wrote `NavMonitor` (`src/ai/nav_monitor.gd`, read-only), which flags any actor that:
+- is alive or roaming but has not moved for 1 s;
+- visits at most 4 distinct tiles in 10 s;
+- or, for a ghost, fails to leave the house (LEAVING for over 10 s, or HOUSE with its release timer expired).
+
+I also wrote `tools/ai/stuck_scan.gd`, which runs AI-only games (every pac is a bot) in 18 configurations:
+- Classic on maze A and maze B, with 0 and 3 rivals;
+- Arena (`test:arena_8p`) with 1 and 7 bots;
+- each on Easy, Normal and Hard.
+
+With the Phase 2 bots (`--legacy`, 10 min of game time per configuration) it found **24 stuck episodes**: in Arena on every difficulty, and once in Classic maze B with 3 rivals on Hard. All of them were AI pacs shuttling across 2–4 tiles. No ghost was ever frozen, circling or stuck in the house.
+
+What each question from the request turned up:
+| Question | Finding |
+|---|---|
+| Pathfinding / target selection | BFS to the nearest item from the **next** tile centre; the start tile itself is never treated as a goal (root cause 1) |
+| Dead ends / alternative routes | The Classic mazes have no dead ends. The Arena maze has two pockets at the bottom, (6–9, 17) and (11–14, 17), each with one exit; both stuck spots were there (root cause 2) |
+| Blocked by walls / other NPCs | Actors never block each other (pacs only collide to eat or be eaten). A pac that stops at a wall keeps its facing, and the bot then waited for a new tile that never came (fixed as well) |
+| Unreachable targets | Not the cause: every item is reachable (checked by `level_catalog_test`). The bot alternated between two *reachable* plans |
+| Progress detection | None before; added (below) |
+| Both mazes, all difficulties, both modes | Mostly Arena on every difficulty, rarely Classic. Ghosts: never |
+
+**Root cause 1: item on the tile ahead.**
+- The bot plans from the next tile centre, and the BFS skips its start tile as a goal.
+- With an item on that tile, the bot planned to the next-nearest item, behind it, and reversed on the spot. Reversal is immediate between centres, so this happened before the pac reached the pickup point at the tile's half-way mark.
+- One tick later, the item was the nearest goal again. The pac shuttled across the same tile forever (Arena 1v1 Easy, seed 1, tile (8,17)).
+
+**Root cause 2: the turn after a reversal.**
+- The route back to an item went through the centre behind the pac and then turned (up out of a pocket).
+- Reversing and re-crossing that centre happen **in the same tick** (330 units of movement against 1024 per tile), so the bot could never ask for the turn in time.
+- Planning from the next tile then reversed the pac again: three bots shuttled across (8,17) on Arena 1v7 Hard, seed 2.
+
+**Fixes** (`src/ai/bots/simple_bot.gd`, mode `stable_nav`; every bot the game or the server creates has it):
+1. An item on the planning tile counts as reached. The bot keeps going, eats it, and decides again at the centre.
+2. Just past a centre, within the late-cornering window (`corner_window`, 200 units), the bot checks whether its route turns at that centre and asks for the turn there. Late cornering is an existing movement rule, so this is the same move a player's late swipe makes. The check runs once per pass.
+3. A bot standing at a centre (stopped at a wall, or arriving) always decides again.
+4. The fallback, used when no safe path exists, only uses directions a pac may take, and prefers the one furthest from the nearest dangerous ghost.
+5. **Stuck detection and recovery (safety net):**
+   - Triggers: no movement for 20 ticks, or at most 3 distinct tiles in 4 s.
+   - Response: the bot picks a random tile at least 8 steps away and walks there through the maze for up to 5 s, keeping only a 1-tile margin from ghosts (a dash past a ghost guarding a pocket exit). Then it resumes normal play.
+   - Everything goes through ordinary inputs and the simulation's normal movement. There is no teleport and no special movement; a test checks that the pac moves at most `pac_speed` units per tick during recovery.
+
+`SimpleBot.new()` is the determinism suite's reference controller, and the recorded golden hashes depend on its exact Phase 0/1 behaviour. It keeps that behaviour (`stable_nav = false`). Server takeover bots now use `SimpleBot.navigator()`.
+
+**Results.**
+| Scan | Episodes | Bot recoveries needed | Data |
+|---|---|---|---|
+| Phase 2 bots, 18 × 10 min | **24** | (no detection) | `results/phase2/npc_stuck_scan_10min_phase2_bots.json` |
+| Fixed bots, 18 × 30 min (9 h of AI play, 1 230 games, 1 270 levels cleared) | **0** | **0** | `results/phase2/npc_stuck_scan_30min_fixed.json` |
+
+Both root causes are fixed, so the recovery never had to run in 9 hours of play. It remains as a safety net, and it has its own test.
+
+![Phase 2 bots, Arena 1+7 Hard seed 2, tick 300](images/phase2/14_npc_shuttle_phase2_bots.png)
+![Fixed bots, same game, tick 150](images/phase2/15_npc_fixed_bots_tick150.png)
+
+Same game (Arena 1 + 7 Hard, seed 2). Phase 2 bots: at tick 300, two AI pacs are still shuttling in the bottom pocket and 20 items are left. Fixed bots: none in the pocket at tick 150, and every item is eaten by tick 171.
+
+**Consequence: Arena matches are now short.** Arena ends when the maze is empty (`ArenaFfaMode`: time limit or no items left). With working bots, the 8 players clear the small `test:arena_8p` maze quickly:
+
+| Configuration | Average match length, fixed bots | Phase 2 bots |
+|---|---|---|
+| Arena 1 + 7 | about **6 s** (189 ticks) | about 150 s (bots stuck) |
+| Arena 1 + 1 | about 16 s | – |
+
+Before, matches lasted long only because the bots were stuck. This is a rules and level-design question (bigger Arena maps, item respawn or a time-only end). Those are simulation and game-design changes, so they are **not** made here; they are a candidate for Phase 3.
+
+### Issue 2: Performance test "tapping" the screen
+
+**Root cause.**
+- The test injected its synthetic swipes with `Input.parse_input_event`, the OS-level input path.
+- With touch-to-mouse emulation (on by default on Android), every injected touch also produced a mouse press and release: **2 emulated clicks per swipe**, about 150 per run.
+- On top of that, each recognised swipe drew the swipe ripple, so the screen visibly "tapped" every 0.4 s.
+- The FPS runs carried the injection too, so the frame-rate measurement was not independent of it.
+
+**Fix** (`src/ui/game_screen.gd`, `src/ui/perf_test.gd`):
+- The 2 × 45 s **frame-rate runs inject nothing**, and only they decide the 60 FPS verdict.
+- Two separate 10 s **input runs**, Classic and Arena, follow them:
+  - Synthetic swipes go into the game viewport with `Viewport.push_input`, in canvas coordinates.
+  - They take the same in-engine path as a finger (D-pad, GUI, `SwipeInput`), but there are no OS-level events and therefore no emulated mouse clicks.
+  - No ripple is drawn.
+  - Injection happens only while the game is playing, at the start of the frame like a real touch.
+  - The interval varies by one frame (0.40–0.43 s), so the samples cover both frame phases of the 30 Hz tick; a fixed 0.4 s interval always sampled the same phase.
+- Every run counts mouse-button events (`mouse_clicks_seen`). The input check (`swipe_check_pass`) requires all of these:
+  - every injected swipe is recognised;
+  - at least 70 % reach a tick;
+  - 0 clicks.
+- The result screen shows the two verdicts separately (PERFORMANCE, INPUT PIPELINE) and now wraps its lines on narrow screens.
+- The test stays fully automatic; no touch is needed.
+
+**Results at the Xiaomi's 1220 × 2712 window (Xvfb).**
+| | Old injection | New injection |
+|---|---|---|
+| Emulated mouse clicks | 34–36 per 6 s input run (2 per swipe) | **0** |
+| Swipes recognised / applied | 17/17, 18/18 | 23/23, 26/26 (10 s runs) |
+| Swipe → tick, average (max) | 5–10 ms | 6.5–7.5 ms (≤ 31 ms) |
+| Input during the FPS runs | yes | **none** |
+
+![Performance test result screen](images/phase2/16_perf_test_results.png)
+
+### Regression tests
+| Test | What it guards | Fails with the old code? |
+|---|---|---|
+| `npc_navigation_test: test_item_on_tile_ahead_no_longer_shuttles` | Root cause 1 (Arena 1v1 Easy seed 1); also asserts the Phase 2 bot still reproduces it | yes |
+| `npc_navigation_test: test_turn_after_reversal_is_taken_late` | Root cause 2 (Arena 1v7 Hard seed 2) | yes (checked with the late-turn fix disabled) |
+| `npc_navigation_test: test_npcs_keep_moving_on_all_mazes_and_difficulties` | All 18 configurations × 2 min: 0 episodes, 0 recoveries; ghosts included | yes |
+| `npc_navigation_test: test_stuck_bot_detects_and_walks_out` | Stuck detection fires, and the detour is walked one normal step per tick (no jumps) | – |
+| `npc_navigation_test: test_reference_bot_unchanged_game_bots_fixed` | The golden-hash reference stays frozen; game and server bots have the fixes | – |
+| UI flow: `perf frame-rate run (classic/arena): no input injected` | FPS runs inject nothing | – |
+| UI flow: `perf input run (classic/arena): swipes all recognised and applied` | At 1220 × 2712: injected = recognised = applied | yes, before 0.2.1 |
+| UI flow: `perf input run (classic/arena): no mouse clicks and no visible ripple` | Issue 2 | yes: 12 clicks + ripple with the old injection |
+| `game_session_test: test_fixed_timestep_is_independent_of_frame_rate` | Updated. It assumed an Arena run lasts 900 ticks, which held only because the bots got stuck. It now compares **every** tick across 60 Hz, 30 Hz, 144/90 Hz and jittery frames, and requires the same end tick | – |
+| CI | New step: `stuck_scan.gd --minutes=1` (CI is still blocked by billing) | – |
+
+### Test results
+| Suite | Result |
+|---|---|
+| `tests/run_tests.gd` | **98 / 98 pass**: the 93 existing tests plus 5 new. Golden hashes unchanged |
+| UI flow | **PASS**: 30 checks headless, 31 under Xvfb with screenshots; 0 errors |
+| Invariant fuzz, 1 000 seeds | 0 violations, 550 800 ticks: identical to before (uses the reference bot) |
+| NPC scan, 18 × 30 min | 0 episodes, 0 recoveries |
+| Performance test at 1220 × 2712 (Xvfb) | Input pipeline OK in both modes, 0 clicks. FPS there is llvmpipe software rendering, **not device data** |
+
+### Build 0.2.2-phase2
+| Check | Result |
+|---|---|
+| File | `pacman-arena-phase2-debug.apk`, 57 823 201 bytes |
+| SHA-256 | `b4c4ec1aac3e6037b95aef4eaeb8e5b09eb8db6922399e674b741d23e241cbee` |
+| Version | 0.2.2-phase2, versionCode 5: installs over 0.2.1 |
+| ABIs / alignment / signing | `arm64-v8a` + `armeabi-v7a`; `zipalign -P 16` OK; v2 + v3, same debug certificate as before; VIBRATE only |
+
+### Please check on the device
+1. **Performance test** (about 2 min, hands off):
+   - PERFORMANCE: PASS as before.
+   - INPUT PIPELINE: OK, with 0 mouse clicks.
+   - No visible taps or ripples at any point.
+2. **Arena vs 7 AI** and **Classic with 3 rivals**: no bot should get stuck or shuttle in place. Expect Arena matches to end within seconds (see above).

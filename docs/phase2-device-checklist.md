@@ -1,6 +1,6 @@
 # Phase 2 device-testing checklist
 
-Build: `pacman-arena-phase2-debug.apk`, version 0.2.1-phase2 (code 4).
+Build: `pacman-arena-phase2-debug.apk`, version 0.2.2-phase2 (code 5).
 Target: Xiaomi 2312DRA50G, Android 16.
 Before you start:
 - charge the phone above 50 %;
@@ -13,8 +13,8 @@ Report each item as **pass**, **fail** (with what happened) or **skipped**. The 
 ## 1. 60 FPS performance test
 | # | Step | Expected |
 |---|---|---|
-| 1.1 | Main menu → **Performance test**. Keep the screen on and do not touch it (about 1 min 40 s). | It runs Classic solo, then Arena 1 + 7, then shows **PERFORMANCE: PASS** |
-| 1.2 | Paste the report (it is copied to the clipboard) | `fps_avg` ≥ 57 and `frame_ms_p95` ≤ 20 in both runs; `swipe_check_pass: true` (every injected swipe recognised; the result screen shows one swipe line per run) |
+| 1.1 | Main menu → **Performance test**. Keep the screen on and do not touch it (about 2 min). | Two frame-rate runs (Classic solo, Arena 1 + 7), then two short input runs. **No taps or ripples appear at any point.** It ends with **PERFORMANCE: PASS** and **INPUT PIPELINE: OK** |
+| 1.2 | Paste the report (it is copied to the clipboard) | `runs`: `fps_avg` ≥ 57 and `frame_ms_p95` ≤ 20 in both. `input_runs`: `swipe_check_pass: true` and `mouse_clicks_seen: 0` in both |
 | 1.3 | Play Classic for 2 min with the FPS overlay on | FPS stays at about 60; no visible hitches when pellets, power orbs or deaths happen |
 | 1.4 | Start the Performance test again and press **Back** during the run | It returns to the main menu |
 
@@ -64,6 +64,7 @@ Settings → Controls: **Swipe + D-pad**.
 | 5.5 | Arena vs AI, 7 bots | Match timer counts down; MATCH OVER shows placements |
 | 5.6 | Game over → **Play again** | A new game starts; the best score is kept after restarting the app |
 | 5.7 | Sound and vibration on/off in Settings | Sound effects play / stop; the phone vibrates on death only when enabled |
+| 5.8 | Watch the AI pacs in Arena (7 bots, each difficulty) and Classic with 3 rivals | No AI pac stops or shuttles back and forth in one spot, including in the two bottom pockets of the Arena maze. Arena matches end within seconds once the bots have eaten everything (known, see the report §9) |
 
 ## 6. Battery usage and stability
 Detailed procedure (phone-only and adb variants): [`phase2-battery-stability.md`](phase2-battery-stability.md).

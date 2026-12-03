@@ -1,24 +1,63 @@
 class_name SimpleBot
 extends Controller
 ## Phase 0 bot: go to the nearest item while avoiding tiles near dangerous
-## ghosts. Decides only at tile centres. Real utility AI arrives in Phase 4.
+## ghosts. Plans at the next tile centre. Real utility AI arrives in Phase 4.
 ##
-## Skill knobs (offline difficulty). The defaults reproduce the Phase 0/1
-## behaviour exactly; the bot's own RNG never touches the simulation's.
+## Skill knobs (offline difficulty). The bot's own RNG never touches the
+## simulation's; everything it does goes through the same inputs a player
+## sends (no special movement).
+##
+## `stable_nav` (on for every bot the game and the server create; off only
+## for `SimpleBot.new()`, the frozen reference controller of the determinism
+## suite, whose recorded hashes depend on its exact Phase 0/1 behaviour):
+## * an item on the planning tile counts as reached: the bot keeps going and
+##   eats it (before, it planned past it and reversed on the spot, forever);
+## * just past a centre (within the late-cornering window) it checks whether
+##   the route turns at that centre and takes the turn late; before, after a
+##   reversal it re-crossed that centre in the same tick and shuttled across
+##   it forever;
+## * a bot standing at a centre (stopped at a wall, or arriving) always
+##   decides again instead of waiting for a new tile;
+## * the fallback move only uses directions a pac may take and prefers the
+##   one furthest from the nearest dangerous ghost;
+## * stuck detection: no movement for STUCK_STILL ticks, or at most
+##   STUCK_TILES distinct tiles in STUCK_WINDOW ticks, switches the bot to
+##   recovery: it walks (normally, through the maze) to a random tile at
+##   least RECOVER_MIN_DIST away, then resumes. During the detour it keeps
+##   only a 1-tile safety margin from ghosts, so a ghost waiting near the
+##   only exit of a pocket no longer pins it there. Repeated stuck episodes
+##   pick a new detour each time.
+
+const STUCK_STILL := 20           ## ticks without moving while alive
+const STUCK_WINDOW := 120         ## 4 s
+const STUCK_TILES := 3
+const RECOVER_MIN_DIST := 8
+const RECOVER_TICKS := 150        ## give up a detour after 5 s
 
 var danger_radius := 2
 ## Percent chance, per decision, to pick a random open direction instead.
 var mistake_pct := 0
 ## Hunt frightened ghosts / weaker rivals when powered.
 var hunts := false
+var stable_nav := false
+
+## Diagnostics (read by tests and tools/ai/stuck_scan.gd).
+var stuck_detected := 0
+var recoveries_done := 0
 
 var _last_decision_tile: int = -1
+var _late_tile: int = -1
 var _rng := DetRng.new()
+# stuck detection
+var _last_pos := -1
+var _still := 0
+var _recent := PackedInt32Array()
+var _recover_tile := -1
+var _recover_left := 0
 
 
 static func with_skill(difficulty: int, seed_value: int) -> SimpleBot:
-	var b := SimpleBot.new()
-	b._rng.reseed(seed_value)
+	var b := navigator(seed_value)
 	match difficulty:
 		Difficulty.EASY:
 			b.danger_radius = 1
@@ -33,9 +72,23 @@ static func with_skill(difficulty: int, seed_value: int) -> SimpleBot:
 	return b
 
 
+## Default skill with the navigation fixes and stuck recovery (server bots).
+static func navigator(seed_value: int = 1) -> SimpleBot:
+	var b := SimpleBot.new()
+	b._rng.reseed(seed_value)
+	b.stable_nav = true
+	return b
+
+
+func is_recovering() -> bool:
+	return _recover_tile >= 0
+
+
 func decide(sim: Simulation, slot: int) -> int:
 	var p := sim.state.pacs[slot]
 	if not p.alive:
+		if stable_nav:
+			_reset_tracking()
 		return Dir.NONE
 	var lvl := sim.level
 	# Plan from the next tile centre the pac will reach; the turn is buffered
@@ -46,10 +99,17 @@ func decide(sim: Simulation, slot: int) -> int:
 		cx += Dir.DX[p.dir]
 		cy += Dir.DY[p.dir]
 	var start := lvl.idx(cx, cy)
-	if start == _last_decision_tile and p.dir != Dir.NONE:
+	var in_late_window := p.prog > 0 and p.prog <= sim.config.ruleset.corner_window
+	if stable_nav:
+		_watch_progress(sim, p)
+		if not in_late_window:
+			_late_tile = -1   # late turn checked once per pass, not once per tile
+	var new_tile := start != _last_decision_tile
+	if not new_tile and p.dir != Dir.NONE and not (stable_nav and p.prog == 0):
 		return Dir.NONE
 	_last_decision_tile = start
-	if mistake_pct > 0 and _rng.range_n(100) < mistake_pct:
+	# (stable_nav: roll for a mistake once per tile, not on every re-decision)
+	if (new_tile or not stable_nav) and mistake_pct > 0 and _rng.range_n(100) < mistake_pct:
 		var opts: Array[int] = []
 		for o in Dir.ORDER:
 			if o != Dir.opposite(p.dir) and lvl.pac_dirs[start] & (1 << o) != 0:
@@ -60,13 +120,16 @@ func decide(sim: Simulation, slot: int) -> int:
 	blocked.resize(lvl.width * lvl.height)
 	var goal := sim.state.items
 	var hunting := false
+	# recovering from a stuck spot (typically a pocket whose exit a ghost is
+	# guarding): accept more risk, like a player making a dash for it
+	var radius := mini(danger_radius, 1) if stable_nav and is_recovering() else danger_radius
 	if p.power_ticks == 0:
 		for g in sim.state.ghosts:
 			if g.mode != GhostState.MODE_ACTIVE:
 				continue
-			for dy in range(-danger_radius, danger_radius + 1):
-				for dx in range(-danger_radius, danger_radius + 1):
-					if absi(dx) + absi(dy) <= danger_radius:
+			for dy in range(-radius, radius + 1):
+				for dx in range(-radius, radius + 1):
+					if absi(dx) + absi(dy) <= radius:
 						blocked[lvl.idx(g.tx + dx, g.ty + dy)] = 1
 	elif hunts and p.power_ticks > 45:
 		var prey := PackedByteArray()
@@ -80,12 +143,164 @@ func decide(sim: Simulation, slot: int) -> int:
 			goal = prey
 			hunting = true
 	blocked[start] = 0
+	if stable_nav and is_recovering():
+		var detour := PackedByteArray()
+		detour.resize(lvl.width * lvl.height)
+		detour[_recover_tile] = 1
+		goal = detour
+		hunting = false
+	if stable_nav and in_late_window:
+		# Just past a centre: a turn there is still possible (late cornering).
+		# Needed after a reversal: reversing and re-crossing the centre behind
+		# happen in the same tick, so the turn the route needs at that centre
+		# could never be asked for in time, and planning from the next tile
+		# reversed the pac again (it shuttled across that centre forever).
+		var cur := lvl.idx(p.tx, p.ty)
+		var key := cur * 8 + p.dir
+		if key != _late_tile:
+			_late_tile = key
+			var was := blocked[cur]
+			blocked[cur] = 0
+			var late := GridBfs.first_step_to(lvl, cur, goal, blocked)
+			blocked[cur] = was
+			if late != Dir.NONE and late != p.dir and late != Dir.opposite(p.dir) and lvl.pac_dirs[cur] & (1 << late) != 0:
+				return late
+	if stable_nav and p.prog > 0 and goal[start] != 0:
+		# the tile ahead is the goal: arrive there (and eat) instead of
+		# planning past it, which reversed the pac before the pickup point
+		_last_decision_tile = -1   # decide again at the centre
+		return Dir.NONE
 	var d := GridBfs.first_step_to(lvl, start, goal, blocked)
 	if d == Dir.NONE and hunting:
 		d = GridBfs.first_step_to(lvl, start, sim.state.items, blocked)
+	# (recovering with the detour cut off by a ghost: keep the target and
+	# evade below until the way opens, or the detour times out)
 	if d == Dir.NONE:
+		if stable_nav:
+			return _escape_dir(sim, p, start)
 		# Nothing safe: any open direction that is not straight into a ghost.
 		for o in Dir.ORDER:
 			if lvl.is_open(cx + Dir.DX[o], cy + Dir.DY[o]):
 				return o
 	return d
+
+
+## Fallback when no safe path exists: a direction a pac may take from
+## `start`, preferring no reversal and the largest distance to the nearest
+## active ghost.
+func _escape_dir(sim: Simulation, p: PacState, start: int) -> int:
+	var lvl := sim.level
+	var sx := start % lvl.width
+	var sy := start / lvl.width
+	var best := Dir.NONE
+	var best_score := -0x7FFFFFFF
+	for o in Dir.ORDER:
+		if lvl.pac_dirs[start] & (1 << o) == 0:
+			continue
+		var nx := sx + Dir.DX[o]
+		var ny := sy + Dir.DY[o]
+		var near := 1 << 20
+		for g in sim.state.ghosts:
+			if g.mode == GhostState.MODE_ACTIVE:
+				near = mini(near, _wrap_dist(lvl, nx, ny, g.tx, g.ty))
+		var score := near * 4 - (2 if o == Dir.opposite(p.dir) else 0)
+		if score > best_score:
+			best_score = score
+			best = o
+	return best
+
+
+static func _wrap_dist(lvl: LevelData, ax: int, ay: int, bx: int, by: int) -> int:
+	var dx := absi(ax - bx)
+	var dy := absi(ay - by)
+	return mini(dx, lvl.width - dx) + mini(dy, lvl.height - dy)
+
+
+# --- stuck detection and recovery ------------------------------------------------
+
+func _watch_progress(sim: Simulation, p: PacState) -> void:
+	var lvl := sim.level
+	var pos := Movement.world_x(p) * 65536 + Movement.world_y(p)
+	_still = _still + 1 if pos == _last_pos else 0
+	_last_pos = pos
+	_recent.append(lvl.idx(p.tx, p.ty))
+	if _recent.size() > STUCK_WINDOW:
+		_recent = _recent.slice(_recent.size() - STUCK_WINDOW)
+	if is_recovering():
+		_recover_left -= 1
+		if lvl.idx(p.tx, p.ty) == _recover_tile and p.prog == 0 or _recover_left <= 0:
+			if lvl.idx(p.tx, p.ty) == _recover_tile:
+				recoveries_done += 1
+			_end_recovery()
+		return
+	var stuck := _still >= STUCK_STILL
+	if not stuck and _recent.size() >= STUCK_WINDOW:
+		var seen := {}
+		for t in _recent:
+			seen[t] = true
+			if seen.size() > STUCK_TILES:
+				break
+		stuck = seen.size() <= STUCK_TILES
+	if stuck:
+		stuck_detected += 1
+		_begin_recovery(sim, p)
+
+
+func _begin_recovery(sim: Simulation, p: PacState) -> void:
+	var lvl := sim.level
+	var here := lvl.idx(p.tx, p.ty)
+	var dist := _distances(lvl, here)
+	var far: PackedInt32Array = []
+	for t in dist.size():
+		if dist[t] >= RECOVER_MIN_DIST:
+			far.append(t)
+	_recent.resize(0)
+	_still = 0
+	if far.is_empty():
+		return
+	_recover_tile = far[_rng.range_n(far.size())]
+	_recover_left = RECOVER_TICKS
+	_last_decision_tile = -1
+
+
+func _end_recovery() -> void:
+	_recover_tile = -1
+	_recover_left = 0
+	_recent.resize(0)
+	_still = 0
+	_last_decision_tile = -1
+
+
+func _reset_tracking() -> void:
+	_late_tile = -1
+	_last_pos = -1
+	_still = 0
+	_recent.resize(0)
+	_recover_tile = -1
+	_recover_left = 0
+	_last_decision_tile = -1
+
+
+## Walking distance (tiles) from `from` to every tile a pac can reach; -1
+## for the rest.
+static func _distances(lvl: LevelData, from: int) -> PackedInt32Array:
+	var n := lvl.width * lvl.height
+	var dist := PackedInt32Array()
+	dist.resize(n)
+	dist.fill(-1)
+	var queue := PackedInt32Array([from])
+	dist[from] = 0
+	var head := 0
+	while head < queue.size():
+		var cur := queue[head]
+		head += 1
+		var x := cur % lvl.width
+		var y := cur / lvl.width
+		for d in Dir.ORDER:
+			if lvl.pac_dirs[cur] & (1 << d) == 0:
+				continue
+			var t := lvl.idx(x + Dir.DX[d], y + Dir.DY[d])
+			if dist[t] < 0:
+				dist[t] = dist[cur] + 1
+				queue.append(t)
+	return dist

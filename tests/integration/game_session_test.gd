@@ -23,7 +23,8 @@ func _verify(s: GameSession) -> Dictionary:
 ## Runs frames of `pattern` deltas (cycled) until `ticks` ticks have run,
 ## pushing human inputs scripted by tick. Returns tick -> state hash.
 func _drive(pattern: Array, ticks: int, human_script: bool) -> Dictionary:
-	# Arena: no game over before the time limit, so every run reaches `ticks`.
+	# Arena with AI: a run ends at `ticks` or when the match ends (the bots
+	# can clear the items before the time limit), the same tick in every run.
 	var s := _session(GameSetup.arena(Difficulty.NORMAL, 3), not human_script)
 	var hashes := {}
 	var rng := DetRng.new(99)
@@ -50,11 +51,14 @@ func test_fixed_timestep_is_independent_of_frame_rate() -> void:
 		var b := _drive([1.0 / 30.0], 900, human)
 		var c := _drive([1.0 / 144.0, 1.0 / 90.0], 900, human)
 		var d := _drive(jitter, 900, human)
-		check(a.has(900), "reached tick 900")
-		for t in [1, 300, 600, 900]:
-			check_eq(b[t], a[t], "30 Hz vs 60 Hz at tick %d (human=%s)" % [t, human])
-			check_eq(c[t], a[t], "144/90 Hz vs 60 Hz at tick %d" % t)
-			check_eq(d[t], a[t], "jittery frames vs 60 Hz at tick %d" % t)
+		check(a.size() >= 300, "a run of at least 300 ticks (%d)" % a.size())
+		for other: Dictionary in [b, c, d]:
+			check_eq(other.size(), a.size(), "same number of ticks at every frame rate (human=%s)" % human)
+		# every tick, not samples
+		for t in a:
+			check_eq(b.get(t), a[t], "30 Hz vs 60 Hz at tick %d (human=%s)" % [t, human])
+			check_eq(c.get(t), a[t], "144/90 Hz vs 60 Hz at tick %d" % t)
+			check_eq(d.get(t), a[t], "jittery frames vs 60 Hz at tick %d" % t)
 
 
 func test_ready_phase_then_playing() -> void:

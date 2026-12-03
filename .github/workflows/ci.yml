@@ -31,6 +31,8 @@ jobs:
         run: ./godot --headless --path . --import || true
       - name: Unit + determinism tests
         run: ./godot --headless --path . -s tests/run_tests.gd
+      - name: NPC navigation scan (all mazes and difficulties, 1 min each)
+        run: ./godot --headless --path . -s tools/ai/stuck_scan.gd -- --minutes=1
       - name: UI flow smoke test
         run: ./godot --headless --path . -s tools/ui/ui_flow.gd
       - name: Performance test smoke (exit 2 = below 60 FPS on the runner, accepted)

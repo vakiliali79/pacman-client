@@ -87,7 +87,7 @@ func tick(now_ms: int) -> Array[SimEvent]:
 		if joined_count() == config.player_count or now_ms - created_ms > JOIN_TIMEOUT_MS:
 			for s in config.player_count:
 				if slot_peer[s] == -1:
-					bots[s] = SimpleBot.new()
+					bots[s] = SimpleBot.navigator(config.seed * 31 + s)
 			phase = Phase.RUNNING
 		else:
 			return []
@@ -99,7 +99,7 @@ func tick(now_ms: int) -> Array[SimEvent]:
 	var f := InputFrame.new(config.player_count)
 	for s in config.player_count:
 		if slot_peer[s] == -1 and slot_disconnected_ms[s] > 0 and not bots.has(s) and now_ms - slot_disconnected_ms[s] > BOT_TAKEOVER_MS:
-			bots[s] = SimpleBot.new()   # casual policy: bot takeover until the player returns
+			bots[s] = SimpleBot.navigator(config.seed * 31 + s)   # casual policy: bot takeover until the player returns
 		if bots.has(s):
 			f.dirs[s] = (bots[s] as Controller).decide(sim, s)
 		else:
