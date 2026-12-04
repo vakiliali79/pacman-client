@@ -40,7 +40,9 @@ const LEAVING_LIMIT := 300
 
 ## timed: Arena seeds run mode 2 (large_timed) instead of Arena FFA; the
 ## random draws are the same, so the default (timed = false) is unchanged.
-static func make_case(seed: int, timed: bool = false) -> Dictionary:
+## large: Arena seeds run mode 2 on the Large Arena map arena:large_v1
+## (implies timed); again the same random draws.
+static func make_case(seed: int, timed: bool = false, large: bool = false) -> Dictionary:
 	var rng := DetRng.new()
 	rng.reseed(seed)
 	var classic := rng.range_n(3) == 0
@@ -53,8 +55,10 @@ static func make_case(seed: int, timed: bool = false) -> Dictionary:
 		var pick := rng.range_n(3)
 		level_ref = [TestMazes.REF_ARENA_8P, TestMazes.REF_ARENA_SMALL, TestMazes.REF_OPEN_ARENA][pick]
 		players = 1 + rng.range_n([8, 4, 2][pick])
+		if large:
+			level_ref = LevelCatalog.ARENA_LARGE
 	var cfg := MatchConfig.new()
-	cfg.mode = MatchConfig.MODE_CLASSIC if classic else (MatchConfig.MODE_ARENA_TIMED if timed else MatchConfig.MODE_ARENA_FFA)
+	cfg.mode = MatchConfig.MODE_CLASSIC if classic else (MatchConfig.MODE_ARENA_TIMED if timed or large else MatchConfig.MODE_ARENA_FFA)
 	cfg.seed = (seed * 2654435761) & 0x7FFFFFFFFFFF
 	cfg.player_count = players
 	cfg.ghost_count = rng.range_n(9)
@@ -90,11 +94,11 @@ static func make_case(seed: int, timed: bool = false) -> Dictionary:
 
 
 ## Runs one seed. Returns {"seed", "ok", "violation", "ticks", "events", ...}.
-static func run_seed(seed: int, timed: bool = false) -> Dictionary:
-	var c := make_case(seed, timed)
+static func run_seed(seed: int, timed: bool = false, large: bool = false) -> Dictionary:
+	var c := make_case(seed, timed, large)
 	var cfg: MatchConfig = c["cfg"]
 	var rng: DetRng = c["rng"]
-	var lvl := TestMazes.by_ref(c["level_ref"])
+	var lvl := LevelCatalog.first_level(c["level_ref"])
 	var sim := Simulation.new(cfg, lvl)
 	var n := cfg.player_count
 	if c["sparse_items"]:

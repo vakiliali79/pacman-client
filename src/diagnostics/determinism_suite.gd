@@ -17,8 +17,9 @@ const SCENARIOS: Array = [
 
 ## Sim version 3 scenarios (golden/sim_v3.json): mode 2 only, independent of
 ## the version 2 file. The tick budget is above 5 400, so each run stops where
-## the mode ends it (exactly 5 400 ticks). The Large Arena map does not exist
-## yet (step 3.2); these run on test:arena_8p, and 3.2 adds map scenarios.
+## the mode ends it (exactly 5 400 ticks). The first five (Phase 3.1) run on
+## test mazes; the large_* ones (Phase 3.2) on the Large Arena map
+## arena:large_v1. Entries are only ever added, never changed.
 ## [name, mode, seed, players, ghosts, ticks, controller kind, level ref]
 const SCENARIOS_V3: Array = [
 	["timed2_scripted", MatchConfig.MODE_ARENA_TIMED, 0x7111E002, 2, 4, 6000, "scripted", TestMazes.REF_ARENA_8P],
@@ -26,6 +27,10 @@ const SCENARIOS_V3: Array = [
 	["timed8_bots", MatchConfig.MODE_ARENA_TIMED, 3240008, 8, 4, 6000, "bot", TestMazes.REF_ARENA_8P],
 	["timed4_mixed", MatchConfig.MODE_ARENA_TIMED, -3240004, 4, 4, 6000, "mixed", TestMazes.REF_ARENA_8P],
 	["timed2_bots_emptied", MatchConfig.MODE_ARENA_TIMED, 3240102, 2, 2, 6000, "bot", TestMazes.REF_OPEN_ARENA],
+	["large_timed2_scripted", MatchConfig.MODE_ARENA_TIMED, 0x1A26E002, 2, 4, 6000, "scripted", LevelCatalog.ARENA_LARGE],
+	["large_timed8_scripted", MatchConfig.MODE_ARENA_TIMED, 0x1A26E008, 8, 4, 6000, "scripted", LevelCatalog.ARENA_LARGE],
+	["large_timed8_bots", MatchConfig.MODE_ARENA_TIMED, 3250008, 8, 4, 6000, "bot", LevelCatalog.ARENA_LARGE],
+	["large_timed4_mixed", MatchConfig.MODE_ARENA_TIMED, -3250004, 4, 4, 6000, "mixed", LevelCatalog.ARENA_LARGE],
 ]
 
 
@@ -58,7 +63,7 @@ static func run_scenario(sc: Array, version: int = 2) -> Dictionary:
 	cfg.ghost_count = sc[4]
 	var ticks: int = sc[5]
 	var kind: String = sc[6]
-	var sim := Simulation.new(cfg, TestMazes.by_ref(_level_ref(sc)))
+	var sim := Simulation.new(cfg, LevelCatalog.first_level(_level_ref(sc)))
 	var ctrls: Array[Controller] = []
 	for i in cfg.player_count:
 		if kind == "bot" or (kind == "mixed" and i % 2 == 1):
@@ -113,7 +118,7 @@ static func record_replay(sc: Array, version: int = SimVersion.SIM_VERSION) -> P
 	var cfg := MatchConfig.new()
 	cfg.sim_version = version
 	cfg.mode = sc[1]; cfg.seed = sc[2]; cfg.player_count = sc[3]; cfg.ghost_count = sc[4]
-	var live := Simulation.new(cfg, TestMazes.by_ref(_level_ref(sc)))
+	var live := Simulation.new(cfg, LevelCatalog.first_level(_level_ref(sc)))
 	var ctrls: Array[Controller] = []
 	for i in cfg.player_count:
 		ctrls.append(SimpleBot.new() if i % 2 == 1 else ScriptedController.new(cfg.seed + i))

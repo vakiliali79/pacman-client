@@ -4,6 +4,7 @@ class_name LevelCatalog
 
 const CLASSIC := "classic:v1"           ## alternating mazes A, B, A, B, ...
 const CLASSIC_MINI := "test:classic_mini" ## test-only: few items per level
+const ARENA_LARGE := ArenaMazes.REF_LARGE  ## "arena:large_v1", Large Arena (Phase 3.2)
 
 
 ## First level of a set (null when unknown).
@@ -13,6 +14,8 @@ static func first_level(ref: String) -> LevelData:
 			return ClassicMazes.maze(0)
 		CLASSIC_MINI:
 			return ClassicMazes.mini(0)
+	if ref.begins_with("arena:"):
+		return ArenaMazes.by_ref(ref)
 	return TestMazes.by_ref(ref)
 
 

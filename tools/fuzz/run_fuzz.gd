@@ -1,7 +1,8 @@
 extends SceneTree
 ## Invariant fuzzer CLI:
-##   godot --headless -s tools/fuzz/run_fuzz.gd -- --from=0 --count=10000 [--timed]
+##   godot --headless -s tools/fuzz/run_fuzz.gd -- --from=0 --count=10000 [--timed | --large]
 ## --timed: Arena seeds run mode 2 (large_timed) instead of Arena FFA.
+## --large: Arena seeds run mode 2 on the Large Arena map (arena:large_v1).
 ## Prints one FUZZ_RESULT JSON line; exit code 1 if any seed violated an invariant.
 
 
@@ -13,6 +14,7 @@ func _initialize() -> void:
 	var from := int(args.get("from", "0"))
 	var count := int(args.get("count", "100"))
 	var timed := args.has("timed")
+	var large := args.has("large")
 	var t0 := Time.get_ticks_msec()
 	var failures: Array = []
 	var ticks := 0
@@ -23,7 +25,7 @@ func _initialize() -> void:
 	var tuned := 0
 	var ended := 0
 	for seed in range(from, from + count):
-		var r := InvariantFuzz.run_seed(seed, timed)
+		var r := InvariantFuzz.run_seed(seed, timed, large)
 		if not r["ok"]:
 			failures.append(r)
 			print("VIOLATION seed=%d tick=%d %s" % [seed, r["tick"], r["violation"]])

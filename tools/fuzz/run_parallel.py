@@ -13,6 +13,7 @@ ap.add_argument("--jobs", type=int, default=os.cpu_count() or 2)
 ap.add_argument("--out", default="")
 ap.add_argument("--runner", default="", help="prefix command, e.g. 'qemu-aarch64'")
 ap.add_argument("--timed", action="store_true", help="Arena seeds run mode 2 (large_timed)")
+ap.add_argument("--large", action="store_true", help="Arena seeds run mode 2 on arena:large_v1")
 a = ap.parse_args()
 
 godot = os.environ.get("GODOT", "godot")
@@ -25,7 +26,7 @@ for j in range(a.jobs):
     cnt = min(per, a.start + a.seeds - frm)
     if cnt <= 0:
         break
-    cmd = a.runner.split() + [godot, "--headless", "--path", root, "-s", "tools/fuzz/run_fuzz.gd", "--", f"--from={frm}", f"--count={cnt}"] + (["--timed"] if a.timed else [])
+    cmd = a.runner.split() + [godot, "--headless", "--path", root, "-s", "tools/fuzz/run_fuzz.gd", "--", f"--from={frm}", f"--count={cnt}"] + (["--timed"] if a.timed else []) + (["--large"] if a.large else [])
     procs.append(subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True))
 
 parts = []
@@ -41,9 +42,11 @@ agg = {"seeds": a.seeds, "start": a.start, "jobs": len(parts), "wall_seconds": r
        "failures": [f for p in parts for f in p["failures"]]}
 for k in ["ticks", "events", "levels_cleared", "classic_seeds", "ffa_seeds", "tuned_rulesets", "matches_ended"]:
     agg[k] = sum(p[k] for p in parts)
-if a.timed:
+if a.timed or a.large:
     agg["timed_seeds"] = sum(p.get("timed_seeds", 0) for p in parts)
     agg["timed"] = True
+if a.large:
+    agg["large"] = True
 agg["by_level"] = {}
 for p in parts:
     for k, v in p["by_level"].items():

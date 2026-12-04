@@ -214,3 +214,209 @@ GODOT=godot python3 tools/fuzz/run_parallel.py --seeds 1000 --jobs 4 --out /tmp/
 GODOT=godot python3 tools/fuzz/run_parallel.py --seeds 1000 --jobs 4 --timed --out /tmp/ft
 godot --headless -s tools/ui/ui_flow.gd
 ```
+
+## 3.2 Large Arena map
+
+Authorized after the 3.1 approval. Scope: the dedicated map `arena:large_v1`
+(29 × 37), its validation, Large Arena v3 golden scenarios, and the 3.2
+measurements (tile scale, clear time). Not in scope and not started: camera
+follow, minimap, HUD/UI, item respawn, AI changes (GhostBrain, bots),
+session wiring (`GameSetup.arena_large()` is 3.4), backend.
+
+### The map (`src/levelgen/arena_mazes.gd`, ref `arena:large_v1`)
+Original hand-made layout, mirrored left/right. Digits are the pac spawns by
+slot (0 = human), `G` ghost spawns, `-` gate, `o` power orbs, `B` bonus tile,
+`_` empty path.
+```
+#############################
+#...........................#
+#o##.##.##.###.###.##.##.##o#
+#.##.##.##.###.###.##.##.##.#
+#...........................#
+#.##.##.#############.##.##.#
+#.##.##.#############.##.##.#
+#...........................#
+####.##.##4###.###6##.##.####
+####.##o##.###.###.##o##.####
+.....##...............##.....
+#.##.#####.#######.#####.##.#
+#.##0#####.#######.#####2##.#
+#............._.............#
+####.##.######_######.##.####
+####.##._____________.##.####
+####.##.##_###-###_##.##.####
+####.##.##_#__G__#_##.##.####
+####....##_#G_G_G#_##....####
+####.##.##_#######_##.##.####
+####.##.______B______.##.####
+####.##.######_######.##.####
+####.##.######_######.##.####
+#............._.............#
+#.##3#####.#######.#####1##.#
+#.##.#####.#######.#####.##.#
+.....##...............##.....
+####.##o##.###.###.##o##.####
+####.##.##7###.###5##.##.####
+#...........................#
+#.##.##.#############.##.##.#
+#.##.##.#############.##.##.#
+#...........................#
+#.##.##.##.###.###.##.##.##.#
+#o##.##.##.###.###.##.##.##o#
+#...........................#
+#############################
+```
+
+| Property | Value |
+|---|---|
+| Size | **29 × 37** (no fallback; `arena:large_v1b` not created) |
+| Level checksum | **`760855754e93546c`** |
+| Items | **408**: 400 pellets + 8 power orbs |
+| Walkable tiles (pacs) | 455; 88 junctions |
+| Dead ends / open 2 × 2 blocks | 0 / 0 |
+| Worst junction gap along a corridor | 6 steps (rule ≤ 6) |
+| Ghost house | rows 16–19, gate (14, 16), exit (14, 15), 4 ghost spawns (14, 17), (12, 18), (14, 18), (16, 18), interior of 10 tiles closed to pacs |
+| Tunnels | rows 10 and 26 (horizontal wrap; house rows are 16–19) |
+| Power orbs | (1, 2), (27, 2), (7, 9), (21, 9), (7, 27), (21, 27), (1, 34), (27, 34) |
+| Bonus tile | (14, 20), directly under the house |
+| Items per quadrant (TL, TR, BL, BR) | 96, 96, 96, 96 |
+
+Spawns (rules: ≥ 8 steps to the nearest spawn, ≥ 10 to the house exit,
+items within 12 steps differ by ≤ 15 %):
+
+| Slot | Tile | Nearest spawn (steps) | House exit (steps) | Items within 12 | Nearest-spawn items |
+|---|---|---|---|---|---|
+| 0 | (4, 12) | 12 | 13 | 100 | 50.00 |
+| 1 | (24, 24) | 12 | 19 | 100 | 50.00 |
+| 2 | (24, 12) | 12 | 13 | 100 | 50.00 |
+| 3 | (4, 24) | 12 | 19 | 100 | 50.00 |
+| 4 | (10, 8) | 10 | 11 | 98 | 52.00 |
+| 5 | (18, 28) | 10 | 23 | 98 | 52.00 |
+| 6 | (18, 8) | 10 | 11 | 98 | 52.00 |
+| 7 | (10, 28) | 10 | 23 | 98 | 52.00 |
+
+- Minimum separation **10** (≥ 8); minimum distance to the exit **11** (≥ 10).
+- Items within 12 steps: 98–100, spread **2.0 %** (≤ 15 %).
+- Nearest-spawn territory (items closer to one spawn than any other, ties shared): 50–52, spread **4.0 %**. This is an extra check, not a design rule. A first spawn set passed every design rule with 0 % spread on the 12-step count, but its inner spawns owned only 37 items against 65 for the corners. The final set was chosen to pass both checks.
+- Slot order: 1 + 1 uses two diagonally opposite spawns, 1 + 3 the four outer spawns, 1 + 7 all eight.
+
+### Golden scenarios (`sim_v3.json`, added)
+Four Large Arena scenarios were added; the file grew by 170 lines with 0 removed. The five 3.1
+scenarios and `sim_v2.json` are byte-identical (regenerated outputs compared).
+All four end at tick 5 400 with `END_TIME`; two empty the maze early and keep running.
+
+| Scenario | Ticks | Items left | Ranks | Items collected | Final hash | Tick chain |
+|---|---|---|---|---|---|---|
+| large_timed2_scripted | 5400 | 129 | 2,1 | 163,116 | 56a87b57eb5426d0 | 6d8515e75b32d9ba |
+| large_timed4_mixed | 5400 | 0 | 2,1,4,3 | 71,232,48,57 | b60f78605152e4ac | 6753ae911cbe0289 |
+| large_timed8_bots | 5400 | 0 | 5,7,2,7,3,4,5,1 | 33,31,74,31,65,59,33,82 | 92eeb4b938210133 | 2f4fa6df93302518 |
+| large_timed8_scripted | 5400 | 4 | 6,7,2,5,8,4,1,3 | 42,38,63,62,29,59,25,86 | f31bfb4510f34d7c | ce4432c2c468ff7d |
+
+`large_timed8_bots` has real shared ranks (5, 5 and 7, 7).
+
+### Results (x86_64, Godot 4.7.2 headless)
+| Check | Result |
+|---|---|
+| Test suite | **126 passed, 0 failed** (114 from 3.1 + 12 new map tests) |
+| v2 golden | `sim_v2.json` unmodified; regenerated output byte-identical |
+| v3 golden | 5 existing entries unchanged; regenerated twice → byte-identical file |
+| ARM64 (qemu user-mode) | v2 (5) and v3 (9) scenarios identical to the committed files |
+| Classic / Small Arena vs 3.0 baseline | identical (version_compat test); Classic and test-maze checksums equal the 3.0 values |
+| Fuzz 1 000 seeds, default and `--timed` | identical to the 3.1 results except wall time |
+| Fuzz 1 000 seeds, `--large` (new) | **0 failures**; 666 seeds on `arena:large_v1`, 552 699 ticks, 95 199 events |
+| UI flow | PASS, 30 checks |
+| `large_map_report.gd` | two runs byte-identical |
+
+New tests (`tests/integration/arena_large_map_test.gd`, 12):
+- dimensions, checksum and item counts, plus catalog and verifier resolution;
+- deterministic loading and mirror symmetry;
+- spawn positions per slot, also as placed by the simulation;
+- spawn separation and exit distance;
+- reachability of every item and connectivity from every spawn;
+- ghost house box, gate rules and that all 4 ghosts leave in a real match;
+- tunnels: both rows, both directions, by `Movement` and by an input-driven pac in the simulation;
+- power orbs;
+- fairness: the 12-step rule, quadrants and nearest-spawn territory;
+- no dead ends, no open 2 × 2 blocks, junction gap;
+- bonus tile;
+- existing maps unchanged.
+
+### Tile scale (design §2.1, §2.4)
+Measured in the real `GameScreen` layout (headless, no safe-area insets).
+The reference cell is Classic's `fit()` result; the Large map would be drawn at the
+same cell. Camera follow is 3.4b, so these figures are computed, not rendered.
+
+| Profile | Play area (canvas) | Cell (canvas) | Tile (physical px) | Large map (canvas) | Visible tiles | Camera axes | Look-ahead (tiles) |
+|---|---|---|---|---|---|---|---|
+| Xiaomi portrait, D-pad | 704 × 1108 | 33 | 55.92 | 957 × 1221 | 21.33 × 33.58 | x/y | 10.17 × 16.29 |
+| Xiaomi portrait, swipe | 704 × 1462 | 33 | 55.92 | 957 × 1221 | 21.33 × 37.0 | x | 10.17 × 18.0 |
+| Xiaomi landscape, D-pad | 2215 × 1264 | 52 | 49.57 | 1508 × 1924 | 29.0 × 24.31 | y | 14.0 × 11.65 |
+| Xiaomi landscape, swipe | 2577 × 1264 | 52 | 49.57 | 1508 × 1924 | 29.0 × 24.31 | y | 14.0 × 11.65 |
+| 720×1600 portrait, D-pad | 704 × 1108 | 33 | 33.00 | 957 × 1221 | 21.33 × 33.58 | x/y | 10.17 × 16.29 |
+| 720×1600 portrait, swipe | 704 × 1462 | 33 | 33.00 | 957 × 1221 | 21.33 × 37.0 | x | 10.17 × 18.0 |
+| 720×1600 landscape, D-pad | 2214 × 1264 | 52 | 29.25 | 1508 × 1924 | 29.0 × 24.31 | y | 14.0 × 11.65 |
+| 720×1600 landscape, swipe | 2576 × 1264 | 52 | 29.25 | 1508 × 1924 | 29.0 × 24.31 | y | 14.0 × 11.65 |
+
+- Shrink-to-fit, which the design rejects, would give a 24-unit cell in portrait (24 px on 720 × 1600, 41 px on the Xiaomi).
+- Look-ahead is ≥ 8 tiles on every followed axis (except at clamped map edges).
+- **Tile size rule:** met in portrait on both phones (55.9 px ≥ 50 on the Xiaomi, 33 px ≥ 29 on 720 × 1600). Met on 720 × 1600 landscape (29.25 ≥ 29). **Not met on Xiaomi landscape: 49.57 px against ≥ 50 px.**
+  - That is Classic's tile today: the design's 50 px came from an estimated 52.7-unit cell, and the measured cell is 52.
+  - The 27 × 33 fallback uses the same reference cell, so it would give the same 49.57 px. It cannot resolve this row.
+  - I did not switch to the fallback and did not create `arena:large_v1b`. Open for your decision (see Limitations).
+- The other readability rows of §2.4 cannot be judged in 3.2 without the camera, HUD and minimap (3.4b/3.5) and a device build (needs your approval):
+  - pellets, orbs and fruit at arm's length;
+  - colour separation;
+  - overlap of HUD, leaderboard, minimap and D-pad.
+
+### Clear-time measurement (input for design §5)
+10 seeds per cell. Every slot is driven by the shipped game bots
+(`SimpleBot.with_skill`) at the match difficulty. Mode 2 on `arena:large_v1`,
+compared with the Small Arena (mode 1, `test:arena_8p`). Seconds are min / median / max.
+
+| Players, difficulty | Large: cleared | Large: seconds | Small: cleared | Small: seconds |
+|---|---|---|---|---|
+| 2 pacs, easy | 10/10 | 30.5 / 33.7 / 39.2 | 10/10 | 14.6 / 16.9 / 21.9 |
+| 2 pacs, normal | 10/10 | 30.5 / 33.7 / 39.1 | 10/10 | 13.0 / 18.4 / 33.9 |
+| 2 pacs, hard | 10/10 | 41.9 / 45.6 / 60.9 | 10/10 | 15.2 / 24.7 / 29.1 |
+| 4 pacs, easy | 10/10 | 16.1 / 21.1 / 25.1 | 10/10 | 7.8 / 9.4 / 11.4 |
+| 4 pacs, normal | 10/10 | 15.6 / 19.1 / 21.8 | 10/10 | 7.8 / 10.1 / 12.0 |
+| 4 pacs, hard | 10/10 | 21.0 / 23.4 / 32.8 | 10/10 | 12.9 / 13.2 / 19.8 |
+| 8 pacs, easy | 10/10 | 11.3 / 12.2 / 15.3 | 10/10 | 5.5 / 6.4 / 7.2 |
+| 8 pacs, normal | 10/10 | 11.7 / 12.3 / 13.4 | 10/10 | 5.2 / 6.7 / 7.2 |
+| 8 pacs, hard | 10/10 | 12.1 / 14.3 / 17.6 | 10/10 | 5.7 / 6.0 / 6.0 |
+
+- Every Large match empties the maze. Medians are about 12 s with 8 players, 19–23 s with 4, and 34–46 s with 2.
+- That is faster than the design's estimate (about 20 s with 8 players, 45–60 s with 2), because the map has 408 items rather than the estimated 450–550.
+- So with the Phase 3 rules (no respawn), most of a 180 s match on this map is played on an empty maze.
+
+### Changed files
+- Added:
+  - `src/levelgen/arena_mazes.gd`;
+  - `tests/integration/arena_large_map_test.gd`;
+  - `tools/phase3/large_map_report.gd`;
+  - `results/phase3/large_map.json`, `results/phase3/fuzz_1000_seeds_3_2_large.json`;
+  - Godot `.uid` files.
+- Modified:
+  - `src/levelgen/level_catalog.gd`: `ARENA_LARGE`; `arena:*` refs resolve through `ArenaMazes`.
+  - `src/diagnostics/determinism_suite.gd`: 4 scenarios added; levels resolve through `LevelCatalog`.
+  - `src/diagnostics/invariant_fuzz.gd`, `tools/fuzz/run_fuzz.gd`, `tools/fuzz/run_parallel.py`: `--large` option.
+  - `tests/determinism/golden/sim_v3.json`: additions only.
+  - `docs/phase3-report.md`, `docs/08-roadmap.md`.
+- Not modified: `sim_v2.json`, the five 3.1 v3 entries, `test_mazes.gd`, `classic_mazes.gd`, the simulation core (`src/core`), GhostBrain, bots, UI, view, session, backend.
+
+### Deviations and limitations
+1. **Xiaomi landscape tile 49.57 px < 50 px** (above). This is identical to Classic and cannot be fixed by the fallback. Options are to accept it as "equal to Classic" (the intent of D4), or another change, which would need your approval. The fallback was not built.
+2. **Readability review incomplete.** Only the tile-size and look-ahead rows are measured. The visual rows need the camera, HUD and minimap (3.4b/3.5) and a device run (needs approval). Measurements are headless and ignore device safe-area insets.
+3. **ASCII review.** Design §2.2 says the ASCII draft is reviewed with you before it is frozen. The layout above is that draft. Its checksum is in the goldens. If you want changes, I suggest amending it before 3.3 (nothing has shipped), or giving it a new ref as §2.3 prescribes for later changes. Your call.
+4. **Item count 408**, below the design's 450–550 estimate (an estimate, not a rule), so clear times are shorter (above).
+5. **Spawns chosen by search** over the layout rules plus the extra territory balance check (documented above). The first candidate set was replaced before anything was committed.
+6. Bots on the new map are unchanged (3.3 adds roaming and the stuck scans). The clear-time runs and golden scenarios show every bot collecting items, but no stuck scan was run in 3.2.
+7. 32-bit ARM not tested; ARM64 only under qemu. CI still blocked by billing.
+
+### Reproduce
+```
+godot --headless -s tests/run_tests.gd -- arena_large_map
+godot --headless -s tools/determinism/run_suite.gd -- /tmp/v3.json --v3     # == golden/sim_v3.json
+godot --headless -s tools/phase3/large_map_report.gd -- --out=/tmp/lm.json  # == results/phase3/large_map.json
+GODOT=godot python3 tools/fuzz/run_parallel.py --seeds 1000 --jobs 4 --large --out /tmp/fl
+```
