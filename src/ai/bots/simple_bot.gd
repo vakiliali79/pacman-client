@@ -27,12 +27,27 @@ extends Controller
 ##   only a 1-tile safety margin from ghosts, so a ghost waiting near the
 ##   only exit of a pocket no longer pins it there. Repeated stuck episodes
 ##   pick a new detour each time.
+##
+## Mode 2 (Arena large_timed, Phase 3.3), with `stable_nav` only; modes 0
+## and 1 never take these paths, so their behaviour is unchanged:
+## * the maze never refills, so once no item is left the bot goes for the
+##   bonus fruit while it is up, and otherwise ROAMS: it walks to a random
+##   reachable tile at least ROAM_MIN_DIST steps away (the same pick the
+##   stuck recovery uses), with its normal ghost avoidance, then picks the
+##   next one. A roam target not reached within ROAM_TICKS is replaced, and
+##   one cut off by a ghost's danger zone is replaced at once (up to
+##   ROAM_RETRIES picks per decision) instead of escaping in place;
+## * a hunting bot (Hard) that is powered also chases rivals it can eat
+##   (alive, not powered, not shielded), besides frightened ghosts.
 
 const STUCK_STILL := 20           ## ticks without moving while alive
 const STUCK_WINDOW := 120         ## 4 s
 const STUCK_TILES := 3
 const RECOVER_MIN_DIST := 8
 const RECOVER_TICKS := 150        ## give up a detour after 5 s
+const ROAM_MIN_DIST := 12         ## mode 2, empty maze (design 3.5)
+const ROAM_TICKS := 300           ## pick a new roam target after 10 s
+const ROAM_RETRIES := 3           ## new roam tiles tried when the current one is cut off
 
 var danger_radius := 2
 ## Percent chance, per decision, to pick a random open direction instead.
@@ -44,6 +59,8 @@ var stable_nav := false
 ## Diagnostics (read by tests and tools/ai/stuck_scan.gd).
 var stuck_detected := 0
 var recoveries_done := 0
+var roam_targets := 0             ## mode 2: roam targets picked
+var roam_reached := 0             ## mode 2: roam targets reached
 
 var _last_decision_tile: int = -1
 var _late_tile: int = -1
@@ -54,6 +71,9 @@ var _still := 0
 var _recent := PackedInt32Array()
 var _recover_tile := -1
 var _recover_left := 0
+# mode 2 roaming
+var _roam_tile := -1
+var _roam_left := 0
 
 
 static func with_skill(difficulty: int, seed_value: int) -> SimpleBot:
@@ -100,8 +120,11 @@ func decide(sim: Simulation, slot: int) -> int:
 		cy += Dir.DY[p.dir]
 	var start := lvl.idx(cx, cy)
 	var in_late_window := p.prog > 0 and p.prog <= sim.config.ruleset.corner_window
+	var roaming := false
 	if stable_nav:
 		_watch_progress(sim, p)
+		if sim.config.mode == MatchConfig.MODE_ARENA_TIMED:
+			roaming = _update_roam(sim, p)
 		if not in_late_window:
 			_late_tile = -1   # late turn checked once per pass, not once per tile
 	var new_tile := start != _last_decision_tile
@@ -139,10 +162,17 @@ func decide(sim: Simulation, slot: int) -> int:
 			if g.mode == GhostState.MODE_FRIGHTENED:
 				prey[lvl.idx(g.tx, g.ty)] = 1
 				any = true
+		if stable_nav and sim.config.mode == MatchConfig.MODE_ARENA_TIMED:
+			for r in sim.state.pacs:
+				if r.id != p.id and r.alive and r.power_ticks == 0 and r.shield_ticks == 0:
+					prey[lvl.idx(r.tx, r.ty)] = 1
+					any = true
 		if any:
 			goal = prey
 			hunting = true
 	blocked[start] = 0
+	if roaming and not hunting:
+		goal = _roam_goal(sim)
 	if stable_nav and is_recovering():
 		var detour := PackedByteArray()
 		detour.resize(lvl.width * lvl.height)
@@ -173,6 +203,20 @@ func decide(sim: Simulation, slot: int) -> int:
 	var d := GridBfs.first_step_to(lvl, start, goal, blocked)
 	if d == Dir.NONE and hunting:
 		d = GridBfs.first_step_to(lvl, start, sim.state.items, blocked)
+	if d == Dir.NONE and roaming and not (stable_nav and is_recovering()):
+		# the roam goal (or the fruit) lies in a ghost's danger zone: choose
+		# another roam tile instead of the escape direction, which in a
+		# corridor alternated between the two tiles ahead and shuttled the
+		# pac on one spot until the stuck recovery fired
+		for k in ROAM_RETRIES:
+			_pick_roam_tile(lvl, lvl.idx(p.tx, p.ty))
+			var alt := PackedByteArray()
+			alt.resize(lvl.width * lvl.height)
+			alt[_roam_tile] = 1
+			d = GridBfs.first_step_to(lvl, start, alt, blocked)
+			if d != Dir.NONE:
+				_last_decision_tile = start
+				break
 	# (recovering with the detour cut off by a ghost: keep the target and
 	# evade below until the way opens, or the detour times out)
 	if d == Dir.NONE:
@@ -263,6 +307,57 @@ func _begin_recovery(sim: Simulation, p: PacState) -> void:
 	_last_decision_tile = -1
 
 
+# --- mode 2: roaming on an empty maze ------------------------------------------
+
+## Called every tick in mode 2. Returns true while the bot should roam (no
+## item left). Keeps the roam target: replaced when reached, after
+## ROAM_TICKS, or when items are back (never, in Phase 3).
+func _update_roam(sim: Simulation, p: PacState) -> bool:
+	if sim.state.items_left > 0:
+		_roam_tile = -1
+		return false
+	var lvl := sim.level
+	var here := lvl.idx(p.tx, p.ty)
+	if _roam_tile >= 0:
+		_roam_left -= 1
+		# on the tile counts as reached: a pac passes a centre within a tick,
+		# so waiting for prog == 0 made it reverse onto the tile forever
+		if here == _roam_tile:
+			roam_reached += 1
+			_roam_tile = -1
+		elif _roam_left <= 0:
+			_roam_tile = -1
+	if _roam_tile < 0:
+		_pick_roam_tile(lvl, here)
+	return true
+
+
+## A random reachable tile at least ROAM_MIN_DIST steps away.
+func _pick_roam_tile(lvl: LevelData, here: int) -> void:
+	var dist := _distances(lvl, here)
+	var far: PackedInt32Array = []
+	for t in dist.size():
+		if dist[t] >= ROAM_MIN_DIST:
+			far.append(t)
+	if not far.is_empty():
+		_roam_tile = far[_rng.range_n(far.size())]
+		_roam_left = ROAM_TICKS
+		roam_targets += 1
+		_last_decision_tile = -1
+
+
+## The goal while roaming: the bonus fruit while it is up, else the roam tile.
+func _roam_goal(sim: Simulation) -> PackedByteArray:
+	var lvl := sim.level
+	var g := PackedByteArray()
+	g.resize(lvl.width * lvl.height)
+	if sim.state.bonus_ticks > 0 and lvl.bonus_tile >= 0:
+		g[lvl.bonus_tile] = 1
+	elif _roam_tile >= 0:
+		g[_roam_tile] = 1
+	return g
+
+
 func _end_recovery() -> void:
 	_recover_tile = -1
 	_recover_left = 0
@@ -278,6 +373,8 @@ func _reset_tracking() -> void:
 	_recent.resize(0)
 	_recover_tile = -1
 	_recover_left = 0
+	_roam_tile = -1
+	_roam_left = 0
 	_last_decision_tile = -1
 
 

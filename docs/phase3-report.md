@@ -432,3 +432,139 @@ godot --headless -s tools/determinism/run_suite.gd -- /tmp/v3.json --v3     # ==
 godot --headless -s tools/phase3/large_map_report.gd -- --out=/tmp/lm.json  # == results/phase3/large_map.json
 GODOT=godot python3 tools/fuzz/run_parallel.py --seeds 1000 --jobs 4 --large --out /tmp/fl
 ```
+
+## 3.3 Large Arena AI roaming
+
+Authorized after the 3.2 closure. Scope: game bots (`SimpleBot` with
+`stable_nav`) on `arena:large_v1` in mode 2: item and power-orb seeking,
+roaming once the maze is empty, ghost avoidance, the three difficulties,
+Hard rival hunting while powered, stuck scans (design §3.5, §7.2 step 3.3).
+Not in scope and not changed: GhostBrain, the map and its checksum, the
+simulation rules, scoring, match length, respawn, camera follow, minimap,
+HUD, session wiring (3.4), backend.
+
+### What changed (`src/ai/bots/simple_bot.gd`, mode 2 and `stable_nav` only)
+- **Roaming.** When `items_left == 0` (the maze never refills in mode 2), the
+  bot goes for the bonus fruit while it is up; otherwise it walks to a random
+  reachable tile at least `ROAM_MIN_DIST` = 12 steps away, with its normal
+  ghost avoidance, then picks the next. A target not reached within
+  `ROAM_TICKS` = 300 (10 s) is replaced.
+- **Cut-off targets.** If the roam target (or the fruit) is inside a ghost's
+  danger zone and no safe path exists, the bot picks a new roam tile at once
+  (up to `ROAM_RETRIES` = 3 per decision) instead of using the escape
+  direction. Found by the 30-minute scan: in a corridor, the escape direction
+  alternated between the two tiles ahead and the pac reversed every tick on
+  one spot until the stuck recovery fired (1 recovery in `large_1v7_hard`,
+  seed 4, tick 1 339). After the fix: 0.
+- **Arrival.** A roam target counts as reached when the pac's tile equals it,
+  not only at `prog == 0`; a pac passes a centre within a tick, and waiting
+  for the exact centre made bots shuttle onto the tile (seen during
+  development: 29–31 detections per 1 + 7 config before the fix, 0 after).
+- **Hard rival hunting.** A powered Hard bot (more than 45 ticks of power
+  left) also targets rivals it can eat (alive, unpowered, unshielded),
+  besides frightened ghosts. **Discrepancy with the design:** §3.5 says
+  "Hard bots still hunt rivals while powered (unchanged)", but the pre-3.3
+  code hunted only frightened ghosts. 3.3 implements the behaviour the
+  design describes, in mode 2 only; modes 0 and 1 keep the old targeting.
+  Flagged for review.
+- Stuck detection, recovery and their thresholds are unchanged. Modes 0 and
+  1 never enter the new paths; `SimpleBot.new()` (the golden reference bot,
+  `stable_nav` off) is unchanged.
+
+### Changed files
+- Added:
+  - `src/ai/roam_meter.gd`: distinct tiles per pac per 10 s window on an empty maze;
+  - `tests/integration/large_arena_ai_test.gd` (12 tests);
+  - `tools/phase3/large_ai_report.gd` → `results/phase3/large_ai.json`;
+  - `tools/phase3/large_ai_demo.gd` (recording harness, below);
+  - `results/phase3/stuck_scan_large_30min.json`;
+  - `results/phase3/media_3_3/` (2 videos, 6 screenshots, `.gdignore`);
+  - Godot `.uid` files.
+- Modified:
+  - `src/ai/bots/simple_bot.gd` (above);
+  - `tools/ai/stuck_scan.gd`: `large_configs()` (9 configs, kept apart from `configs()`, so the Phase 2 list and `npc_navigation_test` are unchanged), `--only=PREFIX`, roaming coverage in the output;
+  - `docs/phase3-report.md`, `docs/08-roadmap.md`.
+- Not modified: GhostBrain, `src/core`, `src/levelgen` (map and checksum `760855754e93546c`), `sim_v2.json`, `sim_v3.json`, `npc_navigation_test.gd`, UI, view, session, `export_presets.cfg`, backend.
+
+### Results (x86_64, Godot 4.7.2 headless; all on the final code)
+| Check (design §7.2, 3.3) | Result |
+|---|---|
+| Test suite | **138 passed, 0 failed** (126 existing + 12 new) |
+| Stuck scan, 9 `large_*` configs × 30 min (1 + {1, 3, 7} bots × 3 difficulties) | **0** frozen / circling / housed episodes; **0** recoveries needed |
+| Roaming after the maze is empty (same scan) | min **36** distinct tiles per bot per 10 s (accept ≥ 20); per config 36–47 |
+| Existing `npc_navigation_test` and old-maze scans | unchanged file, all pass (18 configs, 0 episodes, 0 recoveries) |
+| Full 1 + 7 matches, 10 per difficulty | all 30: 5 400 ticks, `END_TIME`, every bot scores > 0, replay verifies, 408 items collected, 0 nav episodes, 0 stuck detections |
+| Difficulty ordering, 200 matches 1 Hard vs 1 Easy | Hard first in **142 (71.0 %)**, Easy first 58, ties 0 (accept ≥ 60 %) |
+| `sim_v2.json`, `sim_v3.json` regenerated | byte-identical (the reference bot is unaffected) |
+| ARM64 (qemu user-mode) | v2 and v3 goldens equal the committed files except the `arch` field; one full 1 + 7 match per difficulty identical to x86 (final hashes `f1a778ee999caf58`, `b8e441c7ec5c6200`, `6afd31c3fe9f95fd`) |
+| Fuzz, 1 000 seeds: default, `--timed`, `--timed --large` | 0 failures; identical to the 3.1 / 3.2 result files except wall time (the fuzz drives its own inputs, not game bots) |
+| UI flow | PASS, 30 checks |
+
+Full-match statistics (`results/phase3/large_ai.json`, 10 matches each):
+
+| Difficulty | Maze empty after (s, min / median / max) | Rivals eaten | Deaths | Min roam tiles / 10 s | Roam targets reached |
+|---|---|---|---|---|---|
+| Easy | 10.4 / 11.8 / 13.6 | 64 | 463 | 35 | 3 653 |
+| Normal | 11.9 / 12.5 / 14.9 | 68 | 183 | 39 | 3 802 |
+| Hard | 12.9 / 17.0 / 20.0 | 124 | 186 | 41 | 3 387 |
+
+With 8 bots the maze empties in 10–20 s of the 180 s match; the rest is
+roaming, fruit and fights (risk R1, input for §5).
+
+New tests (`large_arena_ai_test.gd`):
+- full 1 + 7 match per difficulty;
+- items sought before any roaming;
+- roaming on an empty maze, 3 difficulties × {2, 4, 8} pacs;
+- roam target distance;
+- fruit sought on an empty maze;
+- both tunnels (rows 10 and 26) in both directions;
+- starts from every junction and corner (more than 100 spots);
+- ghost avoidance while roaming (fewer deaths than with avoidance off);
+- Hard hunts rivals only while powered (and only in mode 2);
+- Hard eats rivals in real matches;
+- no roaming outside mode 2;
+- bot matches are deterministic.
+
+### Visual sample (real game, recorded)
+Recorded from the real `GameScreen` (`scenes/game.tscn`, shipped simulation,
+bots and renderer) with Godot's movie maker at a fixed 30 fps, 1080 × 2400,
+under Xvfb (software OpenGL), encoded to H.264 540 × 1200:
+- `results/phase3/media_3_3/large_ai_collect.mp4`, 25 s: match start, 8 bots
+  collecting; the maze empties within the clip and the bots switch to roaming.
+- `results/phase3/media_3_3/large_ai_roam.mp4`, 25 s: from 1:30 of match
+  time, all 8 bots roaming the empty maze.
+- `results/phase3/media_3_3/01`–`06_*.png`: screenshots from both clips.
+
+Demo limitations:
+- AI only: the player slot runs on autopilot.
+- Today's fit-to-screen view: camera follow is 3.4b.
+- The HUD is hidden, because its TIME field supports mode 1 only until 3.4. A caption overlay drawn by the demo harness shows match time, items left and each bot's state.
+- Not a device recording.
+
+### Android APK
+`build/android/pacman-arena-phase3.3-debug.apk` was exported from this code
+with the existing "Android" preset (debug, armeabi-v7a and arm64-v8a). It is
+not committed (`/build/` is ignored); it was delivered to the reviewer
+separately.
+
+**Limitation:** the menu still starts only Classic (mode 0) and Small Arena
+(mode 1). The 3.3 changes run only in mode 2 on the Large map, which becomes
+selectable in 3.4/3.5. Played from the menu, this APK therefore behaves like
+3.2; the recordings above show the 3.3 behaviour. Not installed or run on a
+device.
+
+### Limitations
+1. Hard rival hunting: see the design discrepancy above (flagged for review).
+2. Ghost avoidance is unchanged. Easy (radius 1, 25 % mistakes) dies about 2.5 × as often as Normal or Hard; this is the existing difficulty design.
+3. The stuck-scan JSON contains wall time, so it is not byte-reproducible; the counts are.
+4. 32-bit ARM not tested; ARM64 only under qemu. No device run. CI still blocked by billing.
+
+### Reproduce
+```
+godot --headless -s tests/run_tests.gd -- large_arena_ai
+godot --headless -s tools/ai/stuck_scan.gd -- --minutes=30 --only=large_ --out=/tmp/scan.json
+godot --headless -s tools/phase3/large_ai_report.gd -- --out=/tmp/ai.json     # == results/phase3/large_ai.json
+xvfb-run -a -s "-screen 0 1080x2400x24" godot --rendering-driver opengl3 --write-movie /tmp/collect.avi \
+  --fixed-fps 30 -s tools/phase3/large_ai_demo.gd -- --part=collect --seconds=25 --shots=/tmp/shots
+#   (window size 1080 × 2400 via a temporary override.cfg; --part=roam --at=90 for the roaming clip)
+```
