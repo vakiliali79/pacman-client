@@ -1,0 +1,63 @@
+# Phase 4 plan: Advanced Enemy and Player AI
+
+Status: **Proposed, awaiting approval. No implementation has started.**
+
+Sources:
+- roadmap Phase 4 (`08-roadmap.md`);
+- AI design (`07-ai-architecture.md`, approved);
+- game design (`03-game-design.md`);
+- the Phase 3 code as built (0.3.0-phase3).
+
+## 1. Starting point (as built)
+
+| Area | Today | Where it runs |
+|---|---|---|
+| Ghost AI | `GhostBrain`, **tier 0**: at each tile centre, the neighbour closest in straight line to the target. Scatter = corner by ghost id; chase = nearest alive pac without power. Frightened = random choice from the sim RNG | **Inside the simulation.** Changing it changes state hashes |
+| Fright | **Global:** any pac eating an orb frightens every ghost for everyone. The design (§3.1) wants fright relative to Charged pacs | Simulation rule |
+| Pac bots | `SimpleBot` (~400 lines): BFS greedy forage, ghost danger radius, mistake %, Hard hunts rivals when powered (Large only), stuck recovery, mode 2 roaming. Difficulty = 3 skill presets | **Outside the simulation.** Bot inputs are recorded in replays, so bot changes never break replay verification |
+| Pathing | `GridBfs` (per-call BFS) | — |
+| Modes | Classic (0), Small Arena FFA (1), Large Arena (2). "Arena vs AI" already gives 1 + 1–7 bots, so the roadmap's Skirmish exists in practice | — |
+| Golden files | `sim_v2.json` (scenarios with reference bots), `sim_v3.json` (`timed8_bots` uses `SimpleBot`) | — |
+
+## 2. Decisions needing approval before 4.0
+
+| # | Decision | Proposal | Why |
+|---|---|---|---|
+| **P1** | Versioning of ghost AI | Ghost tiers and personalities only in **`SIM_VERSION` 4**. The current `GhostBrain` is frozen as the legacy path for v2 and v3: `SUPPORTED` = [2, 3, 4]; v2/v3 replays and goldens verify unchanged; new matches record v4. Backend `CurrentSimVersion` → 4 in a later sync step (not deployed) | Same pattern as Phase 3. Keeps the confirmed v2/v3 compatibility rules intact |
+| **P2** | AI configuration in the ruleset | Add `ghost_tier` and a personality list to `Ruleset`. This changes the ruleset bytes, so **`Ruleset.FORMAT` 2**, allowed only with v4. Difficulty presets set them (proposal: Easy tier 0, Normal tier 1, Hard tier 2) | Difficulty stays data, as the AI design requires; the replay carries it |
+| **P3** | Fright relative to Charged pacs (design §3.1) | Ghosts flee only the Charged pac(s) and keep chasing others; in v4 Arena modes only. Classic (one pac) is unchanged by definition | A **simulation rule change** in Arena modes: changes Arena feel and scoring dynamics. Explicit approval needed |
+| **P4** | Which modes get the new ghost AI | All v4 matches: Classic, Small Arena and Large Arena, by difficulty preset. Alternative: Arena only, keeping Classic at tier 0 | Phase 3 kept Classic unchanged; Phase 4 would change how Classic plays on Normal and Hard |
+| **P5** | Pac bots | A new `UtilityBot` with `BotProfile` resources (Easy, Normal, Hard, Expert) and personalities. `SimpleBot` is kept as the frozen **reference bot** for goldens, stuck scans and the perf autopilot | Bot changes don't affect replays; freezing the reference keeps every existing golden and scan stable |
+| **P6** | Expert difficulty | Expert as a **bot profile** (Arena setup), not a new ghost preset | Smallest UI and ruleset change |
+| **P7** | Out of scope | Generator-band play-through CI: needs the Phase 3b generator, so deferred with 3b. New game modes (Team, Last Pac Standing): Phase 9 | Roadmap dependencies |
+
+## 3. Subphases
+
+| Step | Content | Exit |
+|---|---|---|
+| **4.0 Baseline and plumbing** | Phase 3 baseline hashes and perf frozen. `SIM_VERSION` 4, `Ruleset.FORMAT` 2 (P1, P2), legacy `GhostBrain` path for v2/v3. AI profiler counters (µs per module per tick). Empty `sim_v4.json` | v2/v3 goldens and replays unchanged; version table tests extended to v4 |
+| **4.1 Pathing services** | `DistanceField` with a per-tick cache, `MultiSourceBFS` danger map, `JunctionGraph` from `LevelData` (tunnels included). Budget ≤ 6 BFS per tick per match | Unit tests on Classic, Small and Large maps; cost measured on the Large map with 8 pacs |
+| **4.2 Ghost tier 1 and personalities** | Shortest-path steering. Stalker, Ambusher, Flanker and Drifter target functions; Warden and Tracker gated by level index (Tracker needs a per-pac trail ring buffer in sim state, v4 only). Forced reversal on scatter/chase switch | Target-function unit tests; scenario micro-mazes; v4 golden scenarios |
+| **4.3 Multiplayer targeting and relative fright** | Utility target-pac selection with hysteresis (≥ 3 s lock, margin) and pressure spread. P3 relative fright | No pac hunted by more than ⌈ghosts / 2⌉ for more than N s in 8-player scans; relative-fright rule tests |
+| **4.4 Ghost tier 2 (coordinator)** | Escape-junction assignment (greedy, ≤ 6 × 6), re-planned every 0.5 s or on the pac's junction change | Pincer scenarios pass; tier 2 catches the reference bot faster than tier 1 (tournament) |
+| **4.5 UtilityBot and profiles** | Junction-graph utility with lookahead D, danger from arrival times, behaviour modes (Forage, Flee, Power play, Hunt, Respawn caution). Profiles Easy to Expert, plus Glutton, Coward, Predator and Balanced personalities. Mode 2 roaming and stuck recovery carried over. Same inputs a human can give | Flee / orb / pincer-avoid scenario tests; 0 stuck pacs in the existing stuck scans with the new bots |
+| **4.6 Integration** | Arena setup: bot difficulty incl. Expert, mixed personalities. Arena Server backfill and disconnect takeover use profiles. Backend version sync (v4 tickets; mode rules unchanged; not deployed) | UI flow and server tests extended; interop fixtures v4 |
+| **4.7 Tournament and tuning** | Harness over 1 000 seeds: every profile vs every ghost tier, Elo-style table | Ordering Easy < Normal < Hard < Expert; Expert beats Normal ≥ 80 %; tier 2 hardest |
+| **4.8 Verification and device run** | Full suite, fuzz, golden tests on ARM, perf: tick ≤ 1 ms with 1 + 7 bots and 6 ghosts on the target phone; Large 1 + 7 holds 60 FPS. Manual device checklist. APK 0.4.0 | Roadmap exit criteria; measured device numbers where a device is reachable (otherwise marked "not measured", as in 3.7) |
+
+Rough size: 9–13 working days, with 4.5 and 4.7 the largest.
+
+## 4. Invariants (every step)
+- Determinism: AI uses only sim state and the sim RNG sub-stream; nothing uses engine RNG or time.
+- v2 and v3 behaviour, goldens and replays stay byte-identical.
+- Bots send only human-possible inputs (no speed or rule advantage).
+- No change to scoring values, map layouts, camera, minimap or the Phase 3 UI beyond the new setup options.
+- No deploy; backend changes only as versioned sync, tested locally.
+
+## 5. Risks
+| Risk | Mitigation |
+|---|---|
+| CPU budget on the Large map (8 pacs, many BFS) | Per-tick distance-field cache, junction-only decisions, profiler counters from 4.0, perf gate in each step |
+| Relative fright (P3) changes the feel and balance of Arena | Behind v4 only; tournament and score-distribution comparison against Phase 3 |
+| Tuning churn | Profiles as data; tournament harness before UI exposure |
+| No device attached to the build session | Manual device checklist as in 3.7; measured numbers only when a device is reachable |
