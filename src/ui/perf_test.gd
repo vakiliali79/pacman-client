@@ -12,10 +12,12 @@ extends Control
 ## user://perf_results.json and printed to logcat as PERF_RESULT.
 
 const RUNS := [
-	{"name": "classic_solo", "mode": "classic", "ai": 0, "seconds": 45.0, "inject": false},
-	{"name": "arena_1v7", "mode": "arena", "ai": 7, "seconds": 45.0, "inject": false},
-	{"name": "input_classic", "mode": "classic", "ai": 0, "seconds": 10.0, "inject": true},
-	{"name": "input_arena", "mode": "arena", "ai": 7, "seconds": 10.0, "inject": true},
+	{"name": "classic_solo", "mode": "classic", "ai": 0, "seconds": 45.0, "inject": false, "seed": 1000},
+	{"name": "arena_1v7", "mode": "arena", "ai": 7, "seconds": 45.0, "inject": false, "seed": 1001},
+	# Phase 3.4: Large Arena (mode 2) 1 + 7; the runs above keep their seeds
+	{"name": "large_1v7", "mode": "large", "ai": 7, "seconds": 45.0, "inject": false, "seed": 1004},
+	{"name": "input_classic", "mode": "classic", "ai": 0, "seconds": 10.0, "inject": true, "seed": 1002},
+	{"name": "input_arena", "mode": "arena", "ai": 7, "seconds": 10.0, "inject": true, "seed": 1003},
 ]
 
 var _runs: Array = RUNS.duplicate(true)
@@ -51,8 +53,12 @@ func _next() -> void:
 		_finish()
 		return
 	var r: Dictionary = _runs[_index]
-	var setup := GameSetup.classic(Difficulty.NORMAL) if r["mode"] == "classic" else GameSetup.arena(Difficulty.NORMAL, r["ai"])
-	setup.seed = 1000 + _index
+	var setup: GameSetup
+	match r["mode"]:
+		"classic": setup = GameSetup.classic(Difficulty.NORMAL)
+		"large": setup = GameSetup.arena_large(Difficulty.NORMAL, r["ai"])
+		_: setup = GameSetup.arena(Difficulty.NORMAL, r["ai"])
+	setup.seed = r.get("seed", 1000 + _index)
 	_screen = GameScreen.new()
 	_screen.setup = setup
 	_screen.bench_seconds = r["seconds"]

@@ -16,6 +16,8 @@ var _lives := Control.new()
 var _cache := {}
 var _best_value := 0
 var _lives_n := 0
+## Large Arena: the timer turns gold and pulses in the last seconds.
+const FINAL_SECONDS := 10
 
 
 func _init() -> void:
@@ -73,6 +75,8 @@ func refresh(s: GameSession, best: int) -> void:
 		_set_text(_mid, "mid", str(s.sim.state.level_index + 1))
 		_set_text(_best_cap, "bestcap", "BEST")
 		_set_text(_best, "best", _fmt(maxi(best, p.score)))
+	elif s.setup.mode == MatchConfig.MODE_ARENA_TIMED:
+		_refresh_large(s)
 	else:
 		_set_text(_mid_cap, "midcap", "TIME")
 		var sec := s.seconds_left()
@@ -83,6 +87,31 @@ func refresh(s: GameSession, best: int) -> void:
 	if lives != _lives_n:
 		_lives_n = lives
 		_lives.queue_redraw()
+
+
+## Large Arena: TIME rounded up (3:00 .. 0:00); gold with a pulse once per
+## second in the last FINAL_SECONDS; RANK shows shared ranks as "2=".
+func _refresh_large(s: GameSession) -> void:
+	_set_text(_mid_cap, "midcap", "TIME")
+	var sec := s.seconds_left()
+	_set_text(_mid, "mid", "%d:%02d" % [sec / 60, sec % 60])
+	var final := sec <= FINAL_SECONDS and s.sim.state.tick > 0
+	var col := Palette.GOLD if final else Palette.ACCENT
+	if _cache.get("midcol", Color.BLACK) != col:
+		_cache["midcol"] = col
+		_mid.add_theme_color_override("font_color", col)
+	# pulse: grows at each new second, settles within the second
+	var pulse := 1.0
+	if final and s.phase == GameSession.Phase.PLAYING:
+		var left := s.sim.config.ruleset.match_ticks - s.sim.state.tick
+		var into := float((Simulation.HZ - left % Simulation.HZ) % Simulation.HZ) / Simulation.HZ
+		pulse = 1.0 + 0.18 * maxf(0.0, 1.0 - into * 3.0)
+	_mid.pivot_offset = _mid.size / 2.0
+	_mid.scale = Vector2(pulse, pulse)
+	_set_text(_best_cap, "bestcap", "RANK")
+	var rank := s.human_rank()
+	var shared := s.sim.mode.ranks(s.sim).count(rank) > 1
+	_set_text(_best, "best", "%d%s / %d" % [rank, "=" if shared else "", s.sim.state.pacs.size()])
 
 
 func _set_text(l: Label, key: String, text: String) -> void:

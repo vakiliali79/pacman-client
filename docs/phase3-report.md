@@ -568,3 +568,41 @@ xvfb-run -a -s "-screen 0 1080x2400x24" godot --rendering-driver opengl3 --write
   --fixed-fps 30 -s tools/phase3/large_ai_demo.gd -- --part=collect --seconds=25 --shots=/tmp/shots
 #   (window size 1080 × 2400 via a temporary override.cfg; --part=roam --at=90 for the roaming clip)
 ```
+
+**3.3 review:** accepted and closed. Hard rival hunting approved as
+implemented: only while powered, only in Large Arena (mode 2).
+
+## 3.4 Match session, timer and leaderboard
+
+Scope: the Large Arena session lifecycle and result data, plus the in-game
+timer and live leaderboard (design §6.2, §7.2 step 3.4). Not in scope: the
+camera and minimap (3.4b), and the setup and results screens (3.5). The
+simulation (`src/core`), the map, the rules and the replay format are unchanged.
+
+### What changed
+- `GameSetup.arena_large(difficulty, bots)`: mode 2 on `arena:large_v1`. `arena()` is unchanged.
+- `GameSession` (`src/game/game_session.gd`):
+  - **Exactly-once end.** `match_ended(result)` is emitted once per match, after the replay is saved. `_game_over()` is guarded, and `step_once()` does nothing once the match has ended, so the final replay takes no extra input frame.
+  - **Result snapshot.** `result: MatchResult` keeps the final snapshot; `restart()` clears it.
+  - **Timer.** `seconds_left()` in mode 2 is rounded up: 3:00 during READY and at the start, 0:00 only at the end. Only ticks count, so READY, pause and the background (which pauses) don't. Small Arena still rounds down; Classic returns -1.
+  - **Rank and standings.** `human_rank()` in mode 2 uses `ranks()` (shared ranks). `standings()` gives live rows (slot, rank, score, items) in display order.
+- `MatchResult` (`src/game/match_result.gd`, new): plain-value snapshot of mode, map, difficulty, seed, sim version, ticks, end reason, replay path, and one row per participant (rank, score, items, deaths, ghosts, rivals, fruit). It is built from the mode's `ranks()` and `placements()`. Deaths are statistics only. It is independent of later state changes.
+- In-game UI (mode 2 only):
+  - **HUD:** TIME rounded up; gold with a once-per-second pulse in the last 10 s; RANK shows shared ranks as "2=".
+  - **Leaderboard** (`src/ui/leaderboard.gd`, new): top 3 plus you, shared ranks shown as "2=". It is display-only, rebuilds at most 4 times per second and only on change. Placed top-left of the play area in portrait, in the HUD column in landscape.
+  - **Sounds and banners:** a tick sound in each of the last 10 s (respects the sound setting). READY shows "3:00". At the end, a "TIME!" banner for 1.5 s, then the existing match-over panel, now fed from the snapshot (shared ranks, items, your ghosts / rivals / deaths). The full results screen is 3.5.
+- Classic and Small Arena paths are unchanged.
+- The performance test gains a `large_1v7` frame-rate run. Existing runs keep their seeds.
+- The `arena_map` setting in the design's file table is left for 3.5, where the setup screen uses it.
+
+### Results (x86_64, Godot 4.7.2 headless)
+| Check | Result |
+|---|---|
+| `large_session_test.gd` (new, 8 tests) | all pass. Covers: setup; timer 3:00 → 0:00 and frozen in READY / pause; full match with jittery frames (exactly 5 400 ticks, `END_TIME`, maze empties mid-match with no early end and no respawn); `match_ended` and GAME_OVER once; result, replay and tick unchanged by later frames, steps, pause and restart; replay verifies; ranking 1, 2, 2, 4 with deaths ignored; standings equal `ranks()` on every tick; leaderboard ≤ 4 updates/s; identical hashes at 60 / 30 / 144-90 Hz and with jittery frames; Small Arena and Classic unchanged |
+| Focused regression | `game_session` 12, `arena_timed` 7, `version_compat` 7 (Classic and Small Arena equal the 3.0 baseline), `golden` 4, `replay` 14, `ticket` 6, `level_catalog` 4: all pass |
+| UI flow | PASS, 38 checks (30 existing + 8 Large: timer, leaderboard, last-10-s gold, end at 5 400, `match_ended` once, TIME! banner, then the panel; Small Arena has no leaderboard) |
+| Perf test, build host (Xvfb, llvmpipe, 720 × 1280) | PASS. `large_1v7`: 60.0 fps average, frame p99 16.67 ms, max 19.9 ms, 0 % of frames over 25 ms, sim step 0.23 ms average. Existing `classic_solo` and `arena_1v7` runs still at 60.0 fps; both input runs pass. The device run is 3.7 |
+
+### Limitations
+- The leaderboard sits over the top-left of the maze until the camera (3.4b) moves the play area under the overlays.
+- No device run. 3.3 scans not repeated, since bots are unchanged. CI is still blocked by billing.

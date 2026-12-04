@@ -11,6 +11,8 @@ extends RefCounted
 
 signal ticked(events: Array[SimEvent])
 signal phase_changed(phase: int)
+## Emitted exactly once per match, when it ends (after the replay is saved).
+signal match_ended(result: MatchResult)
 
 enum Phase { READY, PLAYING, PAUSED, LEVEL_CLEAR, GAME_OVER }
 
@@ -33,6 +35,8 @@ var phase_time := 0.0                  ## seconds left in READY / LEVEL_CLEAR
 var cleared_level := -1
 var level_bonus := 0
 var saved_replay_path := ""
+## Final snapshot of the finished match (null while it runs). Set once.
+var result: MatchResult = null
 ## Interpolation: actor positions before the last step (tx, ty, prog, dir per
 ## actor; pacs first, then ghosts).
 var prev := PackedInt32Array()
@@ -85,6 +89,7 @@ func _build() -> void:
 	_alpha_frozen = 1.0
 	cleared_level = -1
 	saved_replay_path = ""
+	result = null
 	_snapshot_prev()
 	_set_phase(Phase.READY)
 	phase_time = READY_SECONDS
@@ -183,6 +188,8 @@ func alpha() -> float:
 
 ## Runs exactly one simulation tick (also used directly by tests).
 func step_once() -> Array[SimEvent]:
+	if sim.state.ended:
+		return []   # a finished match takes no more input frames (the replay is final)
 	_snapshot_prev()
 	var n := sim.state.pacs.size()
 	var f := InputFrame.new(n)
@@ -242,8 +249,12 @@ func _human_out() -> bool:
 
 
 func _game_over() -> void:
+	if result != null:
+		return   # match-end handling runs exactly once
 	save_replay()
+	result = MatchResult.build(sim, setup, HUMAN, saved_replay_path)
 	_set_phase(Phase.GAME_OVER)
+	match_ended.emit(result)
 
 
 func _set_phase(p: int) -> void:
@@ -302,12 +313,35 @@ static func _prune_replays() -> void:
 
 # --- results -------------------------------------------------------------------
 
-## Player's placement (1 = best) by score.
+## Player's placement (1 = best): by score; in Large Arena the shared
+## competition rank of ranks() (score, then items; ties share a rank).
 func human_rank() -> int:
+	if setup.mode == MatchConfig.MODE_ARENA_TIMED:
+		return sim.mode.ranks(sim)[HUMAN]
 	return sim.mode.placements(sim).find(HUMAN) + 1
 
 
+## Whole seconds of match time left, -1 in Classic. Small Arena: rounded
+## down (unchanged). Large Arena: rounded up, so 3:00 at the start and 0:00
+## only at the end (design §6.2). Only ticks count: READY, pauses and the
+## background do not.
 func seconds_left() -> int:
-	if setup.mode != MatchConfig.MODE_ARENA_FFA:
-		return -1
-	return maxi(0, sim.config.ruleset.match_ticks - sim.state.tick) / Simulation.HZ
+	var left := maxi(0, sim.config.ruleset.match_ticks - sim.state.tick)
+	match setup.mode:
+		MatchConfig.MODE_ARENA_FFA:
+			return left / Simulation.HZ
+		MatchConfig.MODE_ARENA_TIMED:
+			return (left + Simulation.HZ - 1) / Simulation.HZ
+	return -1
+
+
+## Live standings in display order (Large Arena: equal to ranks() every
+## tick). Each row: slot, rank, score, items.
+func standings() -> Array[Dictionary]:
+	var ranks := sim.mode.ranks(sim)
+	var items: PackedInt32Array = sim.state.items_collected
+	var out: Array[Dictionary] = []
+	for slot in sim.mode.placements(sim):
+		out.append({"slot": slot, "rank": ranks[slot], "score": sim.state.pacs[slot].score,
+				"items": items[slot] if slot < items.size() else sim.state.pacs[slot].pellets_eaten})
+	return out

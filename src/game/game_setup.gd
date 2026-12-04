@@ -31,6 +31,17 @@ static func arena(difficulty_: int = Difficulty.NORMAL, bots: int = 7) -> GameSe
 	return s
 
 
+## Large Arena (mode 2, `large_timed`): 180 s on arena:large_v1, ranked by
+## score then items collected. Small Arena (arena()) is unchanged.
+static func arena_large(difficulty_: int = Difficulty.NORMAL, bots: int = 7) -> GameSetup:
+	var s := GameSetup.new()
+	s.mode = MatchConfig.MODE_ARENA_TIMED
+	s.difficulty = difficulty_
+	s.ai_count = clampi(bots, 1, 7)
+	s.level_ref = LevelCatalog.ARENA_LARGE
+	return s
+
+
 func max_ai() -> int:
 	return LevelCatalog.max_players(level_ref) - 1
 

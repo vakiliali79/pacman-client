@@ -25,6 +25,7 @@ func _ready() -> void:
 	_streams["level"] = _tone([[392.0, 392.0, 0.12], [523.0, 523.0, 0.12], [659.0, 659.0, 0.12], [784.0, 784.0, 0.12], [659.0, 659.0, 0.12], [1046.0, 1046.0, 0.4]], "square", 0.25)
 	_streams["start"] = _tone([[330.0, 330.0, 0.14], [392.0, 392.0, 0.14], [494.0, 494.0, 0.14], [659.0, 659.0, 0.36]], "triangle", 0.4)
 	_streams["ui"] = _tone([[880.0, 1200.0, 0.03]], "square", 0.12)
+	_streams["tick"] = _tone([[1320.0, 1320.0, 0.035]], "square", 0.14)   # Large Arena last 10 s
 	add_child(_pellet)
 	for i in POOL:
 		var p := AudioStreamPlayer.new()

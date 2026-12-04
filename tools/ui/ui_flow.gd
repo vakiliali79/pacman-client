@@ -260,6 +260,32 @@ func _run() -> void:
 	_check(gs.session.phase == GameSession.Phase.GAME_OVER, "arena match over")
 	await _shot("12_arena_results")
 	GameSettings.show_fps = false
+	_check(gs.leaderboard == null, "Small Arena: no live leaderboard")
+	# --- Large Arena session (Phase 3.4): timer, live leaderboard, TIME!
+	# banner, then the match-over panel from the result snapshot
+	var large := GameSetup.arena_large(Difficulty.NORMAL, 7)
+	large.seed = 34
+	large.autopilot = true
+	gs = await _game(large)
+	var ended := [0]
+	gs.session.match_ended.connect(func(_r: MatchResult) -> void: ended[0] += 1)
+	_check(gs.leaderboard != null and gs.hud._mid.text == "3:00", "Large: leaderboard present, TIME 3:00 at READY (%s)" % gs.hud._mid.text)
+	await _skip(gs, 300)
+	await _frames(20)
+	_check(gs.hud._mid.text == "2:50", "Large: TIME counts down (%s)" % gs.hud._mid.text)
+	var shown: Array = gs.leaderboard.shown_rows.map(func(r: Dictionary) -> int: return r["slot"])
+	_check(shown.size() >= 3 and 0 in shown, "Large: leaderboard shows the top 3 and you (%s)" % str(shown))
+	await _shot("17_large_timer_leaderboard")
+	await _skip(gs, 5400 - 150 - gs.session.sim.state.tick)
+	await _frames(2)
+	_check(gs.hud._mid.text == "0:05" and gs.hud._mid.get_theme_color("font_color") == Palette.GOLD, "Large: last 10 s in gold (%s)" % gs.hud._mid.text)
+	await _skip(gs, 400)
+	_check(gs.session.phase == GameSession.Phase.GAME_OVER and gs.session.sim.state.tick == 5400 and ended[0] == 1, "Large: ends at tick 5400, match_ended once")
+	_check(not gs.overlay.menu_open(), "Large: TIME! banner first")
+	await create_timer(GameScreen.TIME_UP_SECONDS + 0.3).timeout
+	await _frames(3)
+	_check(gs.overlay.menu_open(), "Large: match-over panel after the banner")
+	await _shot("18_large_match_over")
 	# --- performance test, both modes, at the Xiaomi's window size (1220 x
 	# 2712, wider than the 720 canvas; OS-level injection broke there).
 	# Frame-rate runs inject nothing; input runs inject swipes that are all

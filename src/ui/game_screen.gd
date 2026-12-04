@@ -28,6 +28,13 @@ var dpad := DPad.new()
 var swipe := SwipeInput.new()
 var sfx := Sfx.new()
 var overlay := Overlay.new()
+## Large Arena only (null otherwise): live leaderboard, design §6.2.
+var leaderboard: Leaderboard
+## Large Arena: seconds left at the last timer tick sound, and the time the
+## "TIME!" banner has been up (-1 = not shown).
+var _last_tick_sec := -1
+var _time_up := -1.0
+const TIME_UP_SECONDS := 1.5
 var diag := DiagnosticsOverlay.new()
 var touch_fx := FxLayer.new()
 var probe: PerfProbe
@@ -69,6 +76,9 @@ func _ready() -> void:
 	view.sound.connect(_on_sound)
 	add_child(hud)
 	hud.pause_pressed.connect(_toggle_pause)
+	if setup.mode == MatchConfig.MODE_ARENA_TIMED:
+		leaderboard = Leaderboard.new()
+		add_child(leaderboard)
 	add_child(dpad)
 	dpad.held.connect(func(d: int) -> void: session.set_held(d))
 	add_child(swipe)
@@ -131,6 +141,10 @@ func _layout() -> void:
 		avail = Rect2(safe.position + Vector2(side, 8), Vector2(safe.size.x - side - right - 8, safe.size.y - 16))
 	var sz := view.fit(avail.size)
 	view.position = (avail.position + (avail.size - sz) / 2.0).floor()
+	if leaderboard != null:
+		# portrait: top-left of the play area; landscape: the HUD column
+		# under its fields (design §6.2)
+		leaderboard.position = (avail.position + Vector2(4, 4)) if not landscape else safe.position + Vector2(8, 460)
 	diag.position = Vector2(safe.position.x + 12, safe.end.y - 64) if not show_dpad or landscape else Vector2(safe.position.x + 12, view.position.y + sz.y + 4)
 
 
@@ -154,6 +168,9 @@ func _process(delta: float) -> void:
 		_synthetic_swipe(delta)
 	var n := session.advance(delta)
 	hud.refresh(session, _best)
+	if leaderboard != null:
+		leaderboard.refresh(session, delta)
+		_large_timer_effects(delta)
 	var was := touch_fx.active()
 	touch_fx.step(delta)
 	if was or touch_fx.active():
@@ -224,6 +241,22 @@ func _synthetic_swipe(delta: float) -> void:
 	_injecting = false
 
 
+## Large Arena: a short tick sound at each of the last 10 seconds, and the
+## "TIME!" banner for TIME_UP_SECONDS before the match-over panel.
+func _large_timer_effects(delta: float) -> void:
+	if session.phase == GameSession.Phase.PLAYING:
+		var sec := session.seconds_left()
+		if sec <= Hud.FINAL_SECONDS and sec > 0 and sec != _last_tick_sec:
+			_last_tick_sec = sec
+			sfx.play("tick")
+	if _time_up >= 0.0:
+		_time_up += delta
+		if _time_up >= TIME_UP_SECONDS:
+			_time_up = -1.0
+			if session.phase == GameSession.Phase.GAME_OVER:
+				_show_game_over()
+
+
 func _on_swipe(d: int) -> void:
 	swipes_recognized += 1
 	session.push_dir(d)
@@ -255,7 +288,11 @@ func _on_phase(p: int) -> void:
 	DisplayServer.screen_set_keep_on(not menu or bench_seconds > 0.0)
 	match p:
 		GameSession.Phase.READY:
-			overlay.show_banner([["READY", 72, Palette.GOLD], ["LEVEL %d" % level_no, 34, Palette.TEXT]])
+			if setup.mode == MatchConfig.MODE_ARENA_TIMED:
+				var sec := session.seconds_left()
+				overlay.show_banner([["READY", 72, Palette.GOLD], ["%d:%02d" % [sec / 60, sec % 60], 34, Palette.TEXT]])
+			else:
+				overlay.show_banner([["READY", 72, Palette.GOLD], ["LEVEL %d" % level_no, 34, Palette.TEXT]])
 			if session.sim.state.tick == 0:
 				sfx.play("start")
 		GameSession.Phase.PLAYING:
@@ -275,7 +312,11 @@ func _on_phase(p: int) -> void:
 				return
 			_new_best = setup.mode == MatchConfig.MODE_CLASSIC and GameSettings.record_score(setup, session.human().score)
 			_best = GameSettings.best_for(setup)
-			_show_game_over()
+			if setup.mode == MatchConfig.MODE_ARENA_TIMED:
+				_time_up = 0.0
+				overlay.show_banner([["TIME!", 80, Palette.GOLD]])
+			else:
+				_show_game_over()
 
 
 func _show_pause() -> void:
@@ -295,6 +336,18 @@ func _show_game_over() -> void:
 		lines.append(["Score %s" % Hud._fmt(p.score), 44, Palette.TEXT])
 		lines.append(["NEW BEST!" if _new_best else "Best %s" % Hud._fmt(_best), 32, Palette.GOLD])
 		lines.append(["Reached level %d  -  %s" % [session.sim.state.level_index + 1, Difficulty.NAMES[setup.difficulty]], 26, Palette.TEXT_DIM])
+	elif setup.mode == MatchConfig.MODE_ARENA_TIMED and session.result != null:
+		# from the final snapshot: shared ranks ("2="), score and items;
+		# the full results screen is step 3.5
+		title = "MATCH OVER"
+		var res := session.result
+		var you := res.row_for(GameSession.HUMAN)
+		lines.append(["You placed %s%s of %d" % [_ordinal(you["rank"]), "=" if res.is_shared(GameSession.HUMAN) else "", res.player_count()], 38, Palette.GOLD])
+		for row in res.rows:
+			var slot: int = row["slot"]
+			lines.append(["%d%s  %s  %s  (%d items)" % [row["rank"], "=" if res.is_shared(slot) else ".", "You" if slot == 0 else "AI %d" % slot,
+					Hud._fmt(row["score"]), row["items"]], 26, Palette.PACS[slot % Palette.PACS.size()]])
+		lines.append(["Ghosts %d  -  Rivals %d  -  Deaths %d" % [you["ghosts_eaten"], you["rivals_eaten"], you["deaths"]], 22, Palette.TEXT_DIM])
 	else:
 		title = "MATCH OVER"
 		var order := session.sim.mode.placements(session.sim)
@@ -332,6 +385,8 @@ func _toggle_sound() -> void:
 
 
 func _restart() -> void:
+	_time_up = -1.0
+	_last_tick_sec = -1
 	session.restart()
 	view.bind(session)   # restart() already announced READY (phase_changed)
 	_new_best = false
