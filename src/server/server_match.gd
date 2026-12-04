@@ -126,3 +126,19 @@ func _all_humans_gone_for(now_ms: int, ms: int) -> bool:
 		if now_ms - slot_disconnected_ms[s] < ms:
 			return false
 	return had_humans
+
+
+## Final standings in the mode's display order, with the mode's ranks()
+## (mode 2: score, then items; ties share a rank and skip the next), the
+## same ranking the offline results screen uses. Empty until the match ended.
+func result() -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
+	if phase != Phase.ENDED:
+		return out
+	var ranks := sim.mode.ranks(sim)
+	var items: PackedInt32Array = sim.state.items_collected
+	for slot in sim.mode.placements(sim):
+		var p := sim.state.pacs[slot]
+		out.append({"slot": slot, "rank": ranks[slot], "score": p.score,
+				"items": items[slot] if slot < items.size() else p.pellets_eaten, "user_id": slot_user[slot]})
+	return out

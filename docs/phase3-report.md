@@ -715,3 +715,49 @@ It is not committed (`/build/` is ignored). Large Arena is now playable from the
 - No device run (3.7).
 - The tie screenshot uses a constructed snapshot; real matches seldom tie on both score and items. Ranking ties are covered by the 3.4 tests.
 - CI is still blocked by billing.
+
+## 3.6 Server and backend sync (no deploy)
+
+Scope: design §4.6, §7.2 step 3.6. Backend commit `3a0ca02` on `pacman-backend` (same branch). Nothing deployed: the VPS is unchanged.
+
+### What changed
+- **Backend `matchcfg`:**
+  - `CurrentSimVersion = 3`, `ModeArenaTimed = 2`.
+  - `ModesFor` / `Check` / `Validate` mirror the client's `SimVersion.modes_for()` / `check()`: v2 has modes 0–1; v3 has modes 0–2; v1, v4+, unknown modes and (v2, mode 2) are rejected; player count 1–8.
+  - `Parse` validates.
+  - The matchmaker still creates mode 1 tickets (now version 3) and validates the config before allocating.
+- **Interop fixtures (both directions, `pacman-backend/testdata`, copied to `tests/fixtures`):**
+  - v3 tickets for mode 1 and mode 2;
+  - the v2 fixtures kept (`*_v2.txt`);
+  - a Go-signed (v2, mode 2) ticket for rejection.
+  - `tools/write_interop_fixture.gd` now writes the two v3 GDScript tickets.
+  - The Go test fails if the Go fixtures are out of date.
+- **Arena Server (client repo):**
+  - `MatchHost.level_for()`: mode 2 tickets play `arena:large_v1` (ruleset 5 400 ticks from the mode); modes 0 and 1 are unchanged (`level_factory`).
+  - A ticket whose player count exceeds the map's spawns is rejected ("config").
+  - `ServerMatch.result()`: final standings in display order with the mode's `ranks()` (the offline results ranking).
+  - The wire format and `PROTOCOL_VERSION` are unchanged.
+
+### Interpretation (flagged)
+§7.2 says "the v2 fixture is rejected by the new client". That fixture is a (v2, mode 1) ticket. The approved §4.2 table, implemented in 3.1, accepts v2 for modes 0 and 1 (same rules). I kept §4.2:
+- The kept v2 fixture is tested as accepted.
+- The rejection test uses a Go-signed (v2, mode 2) ticket (`mode_not_in_version`).
+
+If v2 tickets should be refused outright online, that is a one-line change to `SUPPORTED` for tickets only. Please confirm.
+
+### Results
+| Check (design §7.2, 3.6) | Result |
+|---|---|
+| Go `matchcfg` (`go test ./...`, `go vet`) | pass. v3 round-trip for modes 0–2; the 13-case version/mode table (same as the client); (v2, mode 2) rejected; unknown modes 3 and 255 rejected; player count 0, 9 and 255 rejected |
+| Interop fixtures | Go verifies the GDScript v3 mode 1, v3 mode 2 and v2 tickets and parses their configs. GDScript (`ticket_test`) verifies the Go v3 mode 1 and mode 2 tickets (mode 2 ruleset 5 400) and the v2 mode 1 ticket (§4.2), and rejects (v2, mode 2) |
+| Headless server match, mode 2, 8 bots (`server_test`) | 5 400 ticks, `END_TIME`; `result()` ordered by `ranks()` (score, then items); items collected + left = map total; the same seed gives the same hash and result |
+| Server version rules (`server_test`) | a mode 2 ticket creates a Large match (29 × 37, 8 pacs); mode 1 is unchanged; (v2, mode 2), unknown mode, v4 and 9 players are rejected |
+| Fleet (`fleet_test`) | a v2 server is never allocated for a v3 match (even when it is the only one with capacity); a v3 server is used once registered; v2 matches still go to the v2 server |
+| Focused regression | `ticket_test` 3, `version_compat` 7, `server_test` 9 (3 new): pass. Go: `fleet`, `matchcfg`, `tickets`: pass |
+
+Note: the existing "ObjectDB instances leaked at exit" warning of the test runner also appears without the 3.6 changes (same counts) and does not fail any test.
+
+### Limitations
+- No live Nakama or Arena Server process run; the server tests use the in-memory transport.
+- No deploy.
+- CI is blocked by billing.

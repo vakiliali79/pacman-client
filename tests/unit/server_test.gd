@@ -24,8 +24,10 @@ class FakeTransport extends NetTransport:
 		return outbox.filter(func(o: Array) -> bool: return o[0] == peer).map(func(o: Array) -> int: return (o[1] as PackedByteArray)[0])
 
 
-func _ticket(match_id: String, slot: int, players: int = 2, server_id: String = "srv", secret: String = SECRET) -> String:
+func _ticket(match_id: String, slot: int, players: int = 2, server_id: String = "srv", secret: String = SECRET, mode: int = MatchConfig.MODE_ARENA_FFA, version: int = SimVersion.SIM_VERSION) -> String:
 	var c := MatchConfig.new()
+	c.mode = mode
+	c.sim_version = version
 	c.player_count = players
 	c.seed = 77
 	return MatchTicket.sign({"v": 1, "kid": 1, "match_id": match_id, "user_id": "u%d" % slot, "slot": slot,
@@ -113,3 +115,90 @@ func test_disconnect_bot_takeover_then_abandon() -> void:
 	ms.slot_disconnected_ms[1] = now
 	ms.tick(now + ServerMatch.GRACE_MS + 1)
 	check_eq(ms.phase, ServerMatch.Phase.ABORTED, "abandoned match")
+
+
+# --- Phase 3.6: mode 2 (Large Arena) on the Arena Server ----------------------
+
+func test_mode2_ticket_creates_large_match() -> void:
+	var ht := _host()
+	var host: MatchHost = ht[0]
+	var t: FakeTransport = ht[1]
+	t.inbox = [[NetTransport.EV_PACKET, 2, NetMsg.hello(_ticket("L1", 0, 8, "srv", SECRET, MatchConfig.MODE_ARENA_TIMED))]]
+	host.poll_network()
+	check_eq(host.matches.size(), 1)
+	var ms: ServerMatch = host.matches.get("L1")
+	check(ms != null and ms.sim.level.width == 29 and ms.sim.level.height == 37, "mode 2 plays arena:large_v1")
+	check(ms != null and ms.sim.config.ruleset.match_ticks == 5400 and ms.sim.state.pacs.size() == 8, "5 400 ticks, 8 pacs")
+	check(t.types_for(2).has(NetMsg.WELCOME), "welcome sent")
+	# mode 1 still plays the Small Arena map
+	t.inbox = [[NetTransport.EV_PACKET, 3, NetMsg.hello(_ticket("S1", 0, 8))]]
+	host.poll_network()
+	var small: ServerMatch = host.matches.get("S1")
+	check(small != null and small.sim.level.width == TestMazes.arena_8p().width and small.config.mode == MatchConfig.MODE_ARENA_FFA, "mode 1 unchanged")
+
+
+func test_mode2_version_rules_on_the_server() -> void:
+	var ht := _host()
+	var host: MatchHost = ht[0]
+	var t: FakeTransport = ht[1]
+	t.inbox = [
+		[NetTransport.EV_PACKET, 2, NetMsg.hello(_ticket("a", 0, 8, "srv", SECRET, MatchConfig.MODE_ARENA_TIMED, 2))],   # (v2, mode 2)
+		[NetTransport.EV_PACKET, 3, NetMsg.hello(_ticket("b", 0, 8, "srv", SECRET, 3))],                                # unknown mode
+		[NetTransport.EV_PACKET, 4, NetMsg.hello(_ticket("c", 0, 8, "srv", SECRET, MatchConfig.MODE_ARENA_TIMED, 4))],   # future version
+		[NetTransport.EV_PACKET, 5, NetMsg.hello(_ticket("d", 0, 9, "srv", SECRET, MatchConfig.MODE_ARENA_TIMED))],      # 9 players
+	]
+	host.poll_network()
+	check_eq(host.matches.size(), 0, "no match created")
+	check_eq(host.rejected, 4, "all four rejected")
+
+
+## One player joins (the other slots become bots at the join timeout), then
+## leaves and a bot takes the slot over: 8 bots play to the end.
+func _run_all_bots(ms: ServerMatch) -> int:
+	ms.attach(0, 2, "u0")
+	var now := ms.created_ms + ServerMatch.JOIN_TIMEOUT_MS + 1
+	ms.tick(now)
+	ms.detach_peer(2)
+	ms.slot_disconnected_ms[0] = now
+	now += ServerMatch.BOT_TAKEOVER_MS + 1
+	var guard := 0
+	while ms.phase != ServerMatch.Phase.ENDED and guard < 6000:
+		ms.tick(now)
+		guard += 1
+	return now
+
+
+## Headless server match, mode 2, 8 bots (design §7.2, 3.6): runs to 5 400
+## ticks, ends by time, and the result is ordered by the mode's ranks().
+func test_headless_mode2_match_8_bots() -> void:
+	var c := MatchConfig.new()
+	c.mode = MatchConfig.MODE_ARENA_TIMED
+	c.player_count = 8
+	c.seed = 3601
+	var ms := ServerMatch.new("L", c, LevelCatalog.first_level(LevelCatalog.ARENA_LARGE))
+	var start_items := ms.sim.state.items_left
+	check_eq(ms.result().size(), 0, "no result before the end")
+	var now := _run_all_bots(ms)
+	check_eq(ms.bots.size(), 8, "8 bots")
+	check_eq(ms.sim.state.tick, 5400, "5 400 ticks")
+	check_eq(ms.sim.state.end_reason, GameMode.END_TIME, "ended by time")
+	var res := ms.result()
+	var ranks := ms.sim.mode.ranks(ms.sim)
+	check_eq(res.size(), 8)
+	var ordered := true
+	for i in res.size():
+		ordered = ordered and res[i]["rank"] == ranks[res[i]["slot"]]
+		if i > 0:
+			var a: Dictionary = res[i - 1]
+			var b: Dictionary = res[i]
+			ordered = ordered and a["rank"] <= b["rank"] and (a["score"] > b["score"] or (a["score"] == b["score"] and a["items"] >= b["items"]))
+	check(ordered, "result ordered by ranks(): score, then items (%s)" % str(res.map(func(r: Dictionary) -> Array: return [r["slot"], r["rank"], r["score"], r["items"]])))
+	var total := 0
+	for r in res:
+		total += r["items"]
+	check(total > 0 and total + ms.sim.state.items_left == start_items, "items: collected + left = %d" % start_items)
+	# the same match offline (same seed, same bots) gives the same result
+	var again := ServerMatch.new("L2", c, LevelCatalog.first_level(LevelCatalog.ARENA_LARGE))
+	_run_all_bots(again)
+	check_eq(again.sim.state.hash_hex(), ms.sim.state.hash_hex(), "deterministic")
+	check_eq(again.result(), res, "same result")

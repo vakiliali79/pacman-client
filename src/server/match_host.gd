@@ -9,6 +9,8 @@ var secret: PackedByteArray
 var server_id: String
 var matches: Dictionary = {}        ## match_id -> ServerMatch
 var peer_slot: Dictionary = {}      ## peer -> [match_id, slot]
+## Level for modes 0 and 1 (Small Arena map); mode 2 always plays the Large
+## Arena map (level_for).
 var level_factory: Callable = TestMazes.arena_8p
 var tick_hz := Simulation.HZ
 var _accum_usec := 0
@@ -90,7 +92,11 @@ func _on_hello(peer: int, bytes: PackedByteArray) -> void:
 		_reject(peer, "draining")
 		return
 	if ms == null:
-		ms = ServerMatch.new(t.match_id, t.config, level_factory.call())
+		var lvl := level_for(t.config)
+		if t.config.player_count < 1 or t.config.player_count > lvl.pac_spawns.size():
+			_reject(peer, "config")
+			return
+		ms = ServerMatch.new(t.match_id, t.config, lvl)
 		matches[t.match_id] = ms
 	elif ms.config.to_bytes() != t.config.to_bytes():
 		_reject(peer, "config")
@@ -104,6 +110,14 @@ func _on_hello(peer: int, bytes: PackedByteArray) -> void:
 		transport.disconnect_peer(old)    # newer connection for the same slot wins
 	peer_slot[peer] = [t.match_id, t.slot]
 	transport.send(peer, NetMsg.welcome(t.slot, ms.sim), true)
+
+
+## The level a signed config is played on: mode 2 (Large Arena) on
+## `arena:large_v1`; other modes on level_factory (the Small Arena map).
+func level_for(cfg: MatchConfig) -> LevelData:
+	if cfg.mode == MatchConfig.MODE_ARENA_TIMED:
+		return LevelCatalog.first_level(LevelCatalog.ARENA_LARGE)
+	return level_factory.call()
 
 
 func _reject(peer: int, reason: String) -> void:

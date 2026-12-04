@@ -31,9 +31,25 @@ func test_sign_verify_and_reject() -> void:
 	check(MatchTicket.verify(MatchTicket.sign(payload, SECRET.to_utf8_buffer()), SECRET.to_utf8_buffer(), "s1", 1000) == null, "slot out of range")
 
 
+func _go_ticket(file: String) -> MatchTicket:
+	var tk := FileAccess.get_file_as_string("res://tests/fixtures/" + file).strip_edges()
+	return MatchTicket.verify(tk, SECRET.to_utf8_buffer(), "interop-server", 1700000000)
+
+
+## Interop (design §4.6, §7.2 step 3.6): tickets signed by the Go module
+## (copied from pacman-backend/testdata). Version 3 mode 1 and mode 2 parse;
+## the kept version 2 mode 1 ticket still follows §4.2 (accepted, same rules);
+## a handcrafted (v2, mode 2) ticket is rejected.
 func test_verifies_ticket_signed_by_go() -> void:
-	var tk := FileAccess.get_file_as_string("res://tests/fixtures/ticket_from_go.txt").strip_edges()
-	var t := MatchTicket.verify(tk, SECRET.to_utf8_buffer(), "interop-server", 1700000000)
-	check(t != null, "Go-signed ticket must verify")
-	if t:
-		check_eq([t.match_id, t.slot, t.config.seed, t.config.player_count], ["interop-match", 6, 42, 8])
+	for f in [["ticket_from_go.txt", MatchConfig.MODE_ARENA_FFA], ["ticket_from_go_mode2.txt", MatchConfig.MODE_ARENA_TIMED]]:
+		var t := _go_ticket(f[0])
+		check(t != null, "%s must verify" % f[0])
+		if t:
+			check_eq([t.match_id, t.slot, t.config.seed, t.config.player_count, t.config.sim_version, t.config.mode],
+					["interop-match", 6, 42, 8, 3, f[1]], f[0])
+			if t.config.mode == MatchConfig.MODE_ARENA_TIMED:
+				check_eq(t.config.ruleset.match_ticks, 5400, "mode 2 ruleset from the ticket")
+	var v2 := _go_ticket("ticket_from_go_v2.txt")
+	check(v2 != null and v2.config.sim_version == 2 and v2.config.mode == MatchConfig.MODE_ARENA_FFA, "v2 mode 1 ticket: accepted (design §4.2)")
+	check(_go_ticket("ticket_from_go_v2_mode2.txt") == null, "(v2, mode 2) ticket rejected")
+	check_eq(SimVersion.check(2, MatchConfig.MODE_ARENA_TIMED), SimVersion.ERR_MODE_NOT_IN_VERSION)
