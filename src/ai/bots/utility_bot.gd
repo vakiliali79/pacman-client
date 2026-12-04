@@ -37,6 +37,9 @@ const ROAM_MIN_DIST := 12
 const ROAM_TICKS := 300
 const SAFE_CHARGE := 20     ## charge ticks still counted as protection
 const POWER_NEAR := 8       ## power play: danger within this many tiles
+const RACE_LEAD := 3        ## contest: a rival this much closer takes the item
+const RIVAL_REACH := 6      ## rivals flee as fast as a pac: hunt only close ones
+const APPROACH_NEAR := 4    ## a ghost this near, approached head-on, needs a real gap
 
 var profile: BotProfile
 
@@ -144,12 +147,16 @@ func _plan(sim: Simulation, p: PacState, start: int, threats: Array) -> Array:
 	var head := 0
 	var w := lvl.width
 	var near_danger := _danger(ghost_f, rival_fs, start, guarded)
+
 	var best_t := -1
 	var best_u := 0
 	var best_mode := Mode.FORAGE
 	var nearest_item := -1
 	var hunting := charge > profile.hunt_reserve + SAFE_CHARGE and profile.hunts
 	var roam_goal := _roam_goal(sim, p) if st.items_left == 0 else -1
+	var rival_f := _rival_field(sim, p) if profile.contest and st.items_left > 0 else PackedInt32Array()
+	var ps := sim.config.ruleset.pac_speed
+	var gs := sim.config.ruleset.ghost_speed
 	while head < tail:
 		var c := queue[head]
 		head += 1
@@ -161,6 +168,8 @@ func _plan(sim: Simulation, p: PacState, start: int, threats: Array) -> Array:
 			var item := st.items[c]
 			if item == LevelData.ITEM_PELLET:
 				v = profile.w_pellet
+				if profile.clusters:
+					v += profile.w_pellet * _items_next_to(lvl, st.items, c) / 2
 			elif item == LevelData.ITEM_POWER:
 				v = profile.w_power if charge == 0 else profile.w_power / 3
 				m = Mode.POWER
@@ -168,11 +177,13 @@ func _plan(sim: Simulation, p: PacState, start: int, threats: Array) -> Array:
 					v += 4 * profile.w_power
 			if item != LevelData.ITEM_NONE and nearest_item < 0:
 				nearest_item = c
+			if v > 0 and not rival_f.is_empty() and rival_f[c] + RACE_LEAD <= d:
+				v = maxi(1, v / 2)   # a rival clearly gets there first
 			if st.bonus_ticks > 0 and c == lvl.bonus_tile and d * 1024 / sim.config.ruleset.pac_speed < st.bonus_ticks:
 				v += profile.w_bonus
 				m = Mode.BONUS
 			if hunting and d * 1024 / sim.config.ruleset.pac_speed < charge - profile.hunt_reserve:
-				var prey := _prey_at(sim, p, c)
+				var prey := _prey_at(sim, p, c, d)
 				if prey > 0:
 					v += profile.w_hunt * prey
 					m = Mode.HUNT
@@ -195,13 +206,18 @@ func _plan(sim: Simulation, p: PacState, start: int, threats: Array) -> Array:
 			var j := lvl.idx(c % w + Dir.DX[o], c / w + Dir.DY[o])
 			if dist[j] >= 0:
 				continue
-			if _danger(ghost_f, rival_fs, j, guarded) - (d + 1) <= margin:
+			if not _safe(ghost_f, rival_fs, j, d + 1, guarded, margin, ps, gs):
+				continue
+			# a step toward a near ghost closes the gap from both sides:
+			# arriving first is not enough there (the corridor becomes a trap)
+			if not guarded and not ghost_f.is_empty() and ghost_f[j] < ghost_f[c] \
+					and ghost_f[j] <= APPROACH_NEAR and ghost_f[j] - (d + 1) <= maxi(margin, 1):
 				continue
 			dist[j] = d + 1
 			first[j] = o if c == start else first[c]
 			queue[tail] = j
 			tail += 1
-	if best_t < 0 and nearest_item >= 0:
+	if best_t < 0 and nearest_item >= 0 and profile.sees_far:
 		best_t = nearest_item
 	if best_t < 0 and tail > 1:
 		# nothing to collect in reach: roam to a far tile of the safe region
@@ -266,9 +282,45 @@ static func ghost_field(sim: Simulation) -> PackedInt32Array:
 	return f
 
 
-static func _danger(ghost_f: PackedInt32Array, rival_fs: Array, t: int, guarded: bool) -> int:
+## True when the pac, `dist` tiles from tile `t`, gets there with room to
+## spare: `margin` tiles before any threat (exact_timing: ghosts compared by
+## arrival time at their real speed).
+func _safe(ghost_f: PackedInt32Array, rival_fs: Array, t: int, dist: int, guarded: bool, margin: int, ps: int, gs: int) -> bool:
+	for f: PackedInt32Array in rival_fs:
+		if f[t] - dist <= margin:
+			return false
+	if guarded or ghost_f.is_empty():
+		return true
+	var g := ghost_f[t]
+	if g > profile.danger_horizon:
+		return true
+	if profile.exact_timing:
+		return g * ps > (dist + margin) * gs
+	return g - dist > margin
+
+
+## Items on the open neighbours of tile `t`.
+static func _items_next_to(lvl: LevelData, items: PackedByteArray, t: int) -> int:
+	var n := 0
+	var m := lvl.pac_dirs[t]
+	for o in Dir.ORDER:
+		if m & (1 << o) != 0 and items[lvl.idx(t % lvl.width + Dir.DX[o], t / lvl.width + Dir.DY[o])] != LevelData.ITEM_NONE:
+			n += 1
+	return n
+
+
+## Path distance to the nearest other alive pac (race awareness).
+static func _rival_field(sim: Simulation, p: PacState) -> PackedInt32Array:
+	var src := PackedInt32Array()
+	for r in sim.state.pacs:
+		if r.id != p.id and r.alive:
+			src.append(sim.level.idx(r.tx, r.ty))
+	return DistanceField.multi(sim.level, src) if not src.is_empty() else PackedInt32Array()
+
+
+func _danger(ghost_f: PackedInt32Array, rival_fs: Array, t: int, guarded: bool) -> int:
 	var d := DistanceField.FAR
-	if not guarded and not ghost_f.is_empty():
+	if not guarded and not ghost_f.is_empty() and ghost_f[t] <= profile.danger_horizon:
 		d = ghost_f[t]
 	for f: PackedInt32Array in rival_fs:
 		d = mini(d, f[t])
@@ -278,14 +330,14 @@ static func _danger(ghost_f: PackedInt32Array, rival_fs: Array, t: int, guarded:
 ## Prey value on tile `t` for a Charged pac, in units of w_hunt and by
 ## points: a ghost 2 (200+ points), an uncharged, unshielded rival 5 (500+
 ## points; with hunt_rivals).
-func _prey_at(sim: Simulation, p: PacState, t: int) -> int:
+func _prey_at(sim: Simulation, p: PacState, t: int, dist: int) -> int:
 	var lvl := sim.level
 	var n := 0
 	for g in sim.state.ghosts:
 		var edible := g.mode == GhostState.MODE_FRIGHTENED or (sim.ghost_tier >= 0 and g.mode == GhostState.MODE_ACTIVE)
 		if edible and lvl.idx(g.tx, g.ty) == t:
 			n += 2
-	if profile.hunt_rivals and sim.config.mode != MatchConfig.MODE_CLASSIC:
+	if profile.hunt_rivals and sim.config.mode != MatchConfig.MODE_CLASSIC and dist <= RIVAL_REACH:
 		for r in sim.state.pacs:
 			if r.id != p.id and r.alive and r.power_ticks == 0 and r.shield_ticks == 0 and lvl.idx(r.tx, r.ty) == t:
 				n += 5

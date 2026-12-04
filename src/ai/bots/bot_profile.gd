@@ -30,6 +30,18 @@ var hunt_rivals := false
 var hunt_reserve := 45
 ## Treats Charged rivals as danger (they can eat it).
 var fears_rivals := true
+## Ghosts farther than this (path tiles) are not noticed (Easy: careless).
+var danger_horizon := 999
+## Discounts items a rival reaches first (race awareness).
+var contest := false
+## Safety by arrival time at the real pac and ghost speeds instead of a
+## flat tile margin (a pac is faster than a ghost, so this finds more room).
+var exact_timing := false
+## Sees items beyond `lookahead` when none is nearer (Hard, Expert); the
+## others wander until an item comes into view.
+var sees_far := false
+## Prefers items with more items next to them (efficient routes; Expert).
+var clusters := false
 
 # --- style (utility weights) -----------------------------------------------
 var w_pellet := 10
@@ -46,28 +58,37 @@ static func make(skill_: int, style_: int = Style.BALANCED) -> BotProfile:
 	p.style = style_
 	match skill_:
 		Skill.EASY:
-			p.lookahead = 8
+			p.lookahead = 6
 			p.margin = 0
-			p.mistake_pct = 20
+			p.mistake_pct = 30
 			p.hunts = false
 			p.fears_rivals = false
+			p.danger_horizon = 5
 		Skill.NORMAL:
-			p.lookahead = 16
+			p.lookahead = 12
 			p.margin = 1
 			p.mistake_pct = 6
 		Skill.HARD:
-			p.lookahead = 32
-			p.margin = 2
-			p.mistake_pct = 1
+			p.lookahead = 18
+			p.margin = 1
+			p.sees_far = true
+			p.exact_timing = true
+			p.clusters = true
+			p.mistake_pct = 4
 			p.power_play = true
 			p.hunt_rivals = true
+			p.contest = true
 		_:   # EXPERT
-			p.lookahead = 999
-			p.margin = 2
+			p.lookahead = 40
+			p.margin = 0
+			p.sees_far = true
+			p.clusters = true
 			p.mistake_pct = 0
 			p.power_play = true
 			p.hunt_rivals = true
 			p.hunt_reserve = 30
+			p.contest = true
+			p.exact_timing = true
 	match style_:
 		Style.GLUTTON:
 			p.w_pellet = 16
