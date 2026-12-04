@@ -189,15 +189,18 @@ func _phase_3_5() -> void:
 	GameSettings.arena_map = GameSettings.ARENA_LARGE
 	GameSettings.arena_bots = 7
 	GameSettings.difficulty = Difficulty.NORMAL
+	GameSettings.arena_ai_skill = BotProfile.Skill.NORMAL
 	var menu := await _menu_scene()
 	await _tap(_button(menu, "Arena vs AI"))
 	_check(menu.arena_rules != null and _button(menu, "Start") != null, "3.5 setup: Arena vs AI opens the setup by touch")
 	var map_opts := _options(menu, 0)
 	_check(map_opts.size() == 2 and map_opts[0].button_pressed and map_opts[0].text.begins_with("Large"), "3.5 setup: map choice, Large by default")
 	_check(menu.arena_players.text == "8 players: you + 7 AI" and menu.arena_rules.text.begins_with("3 minutes"), "3.5 setup: players and rules (%s / %s)" % [menu.arena_players.text, menu.arena_rules.text])
+	var skill_opts := _options(menu, 2)
+	_check(skill_opts.size() == 4 and skill_opts[1].button_pressed and skill_opts[3].text == "Expert", "4.6 setup: AI skill row Easy..Expert, Normal selected")
 	await _shot("19_arena_setup_large")
 	# touch: AI 3, Hard, Small
-	await _tap(_options(menu, 2)[2])
+	await _tap(_options(menu, 3)[2])
 	await _tap(_options(menu, 1)[2])
 	await _tap(map_opts[1])
 	_check(GameSettings.arena_bots == 3 and GameSettings.difficulty == Difficulty.HARD and GameSettings.arena_map == GameSettings.ARENA_SMALL,
@@ -211,7 +214,7 @@ func _phase_3_5() -> void:
 			"3.5 setup: choices persist in settings.cfg")
 	_check(_button(menu, "Arena vs AI") != null and _button(menu, "Start") == null, "3.5 setup: Back returns to the main menu")
 	await _tap(_button(menu, "Arena vs AI"))
-	_check(_options(menu, 0)[1].button_pressed and _options(menu, 2)[2].button_pressed and _options(menu, 1)[2].button_pressed, "3.5 setup: the screen shows the saved choices")
+	_check(_options(menu, 0)[1].button_pressed and _options(menu, 3)[2].button_pressed and _options(menu, 1)[2].button_pressed, "3.5 setup: the screen shows the saved choices")
 	# D-pad / keys: Start has focus; up to the map row, right/left, accept
 	await _frames(2)
 	_check(_focused() == _button(menu, "Start"), "3.5 setup: Start has the focus")
@@ -234,8 +237,15 @@ func _phase_3_5() -> void:
 	await _key("ui_accept")
 	_check(GameSettings.difficulty == Difficulty.NORMAL, "3.5 setup: D-pad selects Normal")
 	await _key("ui_down")
+	for i in 6:
+		if _focused() == _options(menu, 2)[3]:
+			break
+		await _key("ui_right")
+	await _key("ui_accept")
+	_check(GameSettings.arena_ai_skill == BotProfile.Skill.EXPERT, "4.6 setup: D-pad selects Expert AI")
+	await _key("ui_down")
 	for i in 8:
-		if _focused() == _options(menu, 2)[6]:
+		if _focused() == _options(menu, 3)[6]:
 			break
 		await _key("ui_right")
 	await _key("ui_accept")
@@ -251,6 +261,7 @@ func _phase_3_5() -> void:
 	_check(gs is GameScreen and gs.setup.mode == MatchConfig.MODE_ARENA_TIMED and gs.setup.level_ref == LevelCatalog.ARENA_LARGE
 			and gs.setup.ai_count == 7 and gs.setup.difficulty == Difficulty.NORMAL and gs.session.sim.state.pacs.size() == 8,
 			"3.5 start: Large, Normal, 1 + 7 from the setup")
+	_check(gs.setup.bot_skill == BotProfile.Skill.EXPERT and gs.session.controllers[1] is UtilityBot, "4.6 start: Expert UtilityBot opponents")
 	_check(gs.leaderboard != null and gs.minimap != null and gs.hud._items.visible and gs.hud._items.text == "ITEMS 0", "3.5 HUD: leaderboard, minimap, ITEMS")
 	# results: every player, ranks, score, items, highlighted you
 	await _ended(gs)

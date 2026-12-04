@@ -104,6 +104,7 @@ func _show_arena() -> void:
 		GameSettings.arena_map = i
 		_update_arena_text()))
 	_root.add_child(UiTheme.choice("Difficulty", Difficulty.NAMES, GameSettings.difficulty, func(i: int) -> void: GameSettings.difficulty = i))
+	_root.add_child(UiTheme.choice("AI skill", BotProfile.SKILL_NAMES, GameSettings.arena_ai_skill, func(i: int) -> void: GameSettings.arena_ai_skill = i))
 	_root.add_child(UiTheme.choice("AI opponents", ["1", "2", "3", "4", "5", "6", "7"], GameSettings.arena_bots - 1, func(i: int) -> void:
 		GameSettings.arena_bots = i + 1
 		_update_arena_text()))

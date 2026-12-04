@@ -14,6 +14,9 @@ static var difficulty: int = Difficulty.NORMAL
 static var classic_rivals: int = 0
 static var arena_bots: int = 7
 static var arena_map: int = ARENA_LARGE    ## default Large, also for upgraded installs
+## Arena AI opponents' skill (Phase 4, BotProfile.Skill: Easy..Expert);
+## Difficulty sets the ghosts. Expert exists for bots only (P6).
+static var arena_ai_skill: int = BotProfile.Skill.NORMAL
 static var controls: int = CONTROLS_SWIPE_DPAD
 static var swipe_sensitivity: int = 1      ## 0 low, 1 medium, 2 high
 static var sound := true
@@ -35,6 +38,7 @@ static func load_settings() -> void:
 	classic_rivals = clampi(c.get_value("game", "classic_rivals", classic_rivals), 0, 3)
 	arena_bots = clampi(c.get_value("game", "arena_bots", arena_bots), 1, 7)
 	arena_map = clampi(c.get_value("game", "arena_map", arena_map), ARENA_LARGE, ARENA_SMALL)
+	arena_ai_skill = clampi(c.get_value("game", "arena_ai_skill", arena_ai_skill), BotProfile.Skill.EASY, BotProfile.Skill.EXPERT)
 	controls = clampi(c.get_value("input", "controls", controls), 0, 1)
 	swipe_sensitivity = clampi(c.get_value("input", "swipe_sensitivity", swipe_sensitivity), 0, 2)
 	sound = c.get_value("audio", "sound", sound)
@@ -51,6 +55,7 @@ static func save_settings() -> void:
 	c.set_value("game", "classic_rivals", classic_rivals)
 	c.set_value("game", "arena_bots", arena_bots)
 	c.set_value("game", "arena_map", arena_map)
+	c.set_value("game", "arena_ai_skill", arena_ai_skill)
 	c.set_value("input", "controls", controls)
 	c.set_value("input", "swipe_sensitivity", swipe_sensitivity)
 	c.set_value("audio", "sound", sound)
@@ -81,9 +86,9 @@ static func best_for(setup: GameSetup) -> int:
 
 ## The Arena setup chosen in the menu: Large (mode 2) or Small (mode 1).
 static func arena_setup() -> GameSetup:
-	if arena_map == ARENA_SMALL:
-		return GameSetup.arena(difficulty, arena_bots)
-	return GameSetup.arena_large(difficulty, arena_bots)
+	var s := GameSetup.arena(difficulty, arena_bots) if arena_map == ARENA_SMALL else GameSetup.arena_large(difficulty, arena_bots)
+	s.bot_skill = arena_ai_skill
+	return s
 
 
 static func apply_orientation() -> void:

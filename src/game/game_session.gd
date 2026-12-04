@@ -81,9 +81,7 @@ func _build() -> void:
 		if i == HUMAN and not setup.autopilot:
 			controllers.append(null)
 		else:
-			# the autopilot plays well; rivals follow the chosen difficulty
-			var skill := Difficulty.HARD if i == HUMAN else setup.difficulty
-			controllers.append(SimpleBot.with_skill(skill, setup.seed * 31 + i))
+			controllers.append(make_bot(setup, i))
 	_pending = Dir.NONE
 	_held = Dir.NONE
 	_accum = 0.0
@@ -94,6 +92,21 @@ func _build() -> void:
 	_snapshot_prev()
 	_set_phase(Phase.READY)
 	phase_time = READY_SECONDS
+
+
+## The controller of AI slot `i`. The autopilot (the player's slot in tests
+## and demos) plays well with the reference bot. Arena opponents from version
+## 4 are UtilityBots at the chosen skill with mixed styles (slot i: style
+## (i - 1) % 4); Classic rivals and versions 2/3 keep SimpleBot (P4, and the
+## Phase 3 baselines).
+static func make_bot(s: GameSetup, i: int) -> Controller:
+	var seed_value := s.seed * 31 + i
+	if i == HUMAN:
+		return SimpleBot.with_skill(Difficulty.HARD, seed_value)
+	if s.mode != MatchConfig.MODE_CLASSIC and s.sim_version >= 4:
+		var skill := s.bot_skill if s.bot_skill >= 0 else s.difficulty
+		return UtilityBot.with_profile(skill, (i - 1) % BotProfile.Style.size(), seed_value)
+	return SimpleBot.with_skill(s.difficulty, seed_value)
 
 
 # --- control -------------------------------------------------------------------

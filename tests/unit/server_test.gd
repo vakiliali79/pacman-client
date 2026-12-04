@@ -202,3 +202,17 @@ func test_headless_mode2_match_8_bots() -> void:
 	_run_all_bots(again)
 	check_eq(again.sim.state.hash_hex(), ms.sim.state.hash_hex(), "deterministic")
 	check_eq(again.result(), res, "same result")
+
+
+## Phase 4.6: backfill / takeover bots use profiles from version 4; the
+## Phase 3 server bot stays for versions 2/3.
+func test_server_bot_by_version() -> void:
+	var cfg := MatchConfig.new()
+	cfg.mode = MatchConfig.MODE_ARENA_TIMED
+	cfg.seed = 9
+	var b := ServerMatch.server_bot(cfg, 3)
+	check(b is UtilityBot, "v4: UtilityBot")
+	check_eq((b as UtilityBot).profile.skill, BotProfile.Skill.NORMAL)
+	check_eq((b as UtilityBot).profile.style, 3 % BotProfile.Style.size(), "style by slot")
+	cfg.sim_version = 3
+	check(ServerMatch.server_bot(cfg, 3) is SimpleBot, "v3: the Phase 3 server bot")

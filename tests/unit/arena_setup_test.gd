@@ -39,3 +39,31 @@ func test_results_table_ties() -> void:
 	check_eq(ResultsTable.player_name(0, 0), "You")
 	check_eq(ResultsTable.player_name(5, 0), "AI 5")
 	t.free()
+
+
+## Phase 4.6: the AI skill (Expert included) reaches the Arena opponents,
+## with mixed styles; Classic rivals and the autopilot keep SimpleBot.
+func test_ai_skill_and_styles() -> void:
+	var keep_skill := GameSettings.arena_ai_skill
+	var keep_map := GameSettings.arena_map
+	GameSettings.arena_map = GameSettings.ARENA_LARGE
+	GameSettings.arena_ai_skill = BotProfile.Skill.EXPERT
+	var setup := GameSettings.arena_setup()
+	check_eq(setup.bot_skill, BotProfile.Skill.EXPERT)
+	check_eq(setup.duplicate_setup().bot_skill, BotProfile.Skill.EXPERT, "kept by duplicate_setup")
+	var s := GameSession.new(setup)
+	var styles := {}
+	for i in range(1, s.controllers.size()):
+		var c: Controller = s.controllers[i]
+		check(c is UtilityBot and (c as UtilityBot).profile.skill == BotProfile.Skill.EXPERT, "slot %d: Expert UtilityBot" % i)
+		styles[(c as UtilityBot).profile.style] = true
+	check_eq(styles.size(), BotProfile.Style.size(), "all four styles among 7 opponents")
+	check(s.controllers[0] == null, "the player's slot is the human")
+	var classic := GameSession.new(GameSetup.classic(Difficulty.HARD, 3))
+	for i in range(1, classic.controllers.size()):
+		check(classic.controllers[i] is SimpleBot, "Classic rival %d keeps SimpleBot (P4)" % i)
+	var v3 := GameSettings.arena_setup()
+	v3.sim_version = 3
+	check(GameSession.new(v3).controllers[1] is SimpleBot, "v3 Arena keeps SimpleBot")
+	GameSettings.arena_ai_skill = keep_skill
+	GameSettings.arena_map = keep_map

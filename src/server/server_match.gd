@@ -78,6 +78,15 @@ func on_input(slot: int, bytes: PackedByteArray) -> void:
 			slot_pending_dir[slot] = d
 
 
+## Backfill and disconnect-takeover bot for slot `s`: from version 4 a
+## Normal UtilityBot with a style by slot; versions 2/3 keep the Phase 3
+## server bot (SimpleBot with stable navigation).
+static func server_bot(cfg: MatchConfig, s: int) -> Controller:
+	if cfg.sim_version >= 4:
+		return UtilityBot.with_profile(BotProfile.Skill.NORMAL, s % BotProfile.Style.size(), cfg.seed * 31 + s)
+	return SimpleBot.navigator(cfg.seed * 31 + s)
+
+
 ## Called by MatchHost at 30 Hz. Returns events of this tick.
 func tick(now_ms: int) -> Array[SimEvent]:
 	if phase == Phase.WAITING:
@@ -87,7 +96,7 @@ func tick(now_ms: int) -> Array[SimEvent]:
 		if joined_count() == config.player_count or now_ms - created_ms > JOIN_TIMEOUT_MS:
 			for s in config.player_count:
 				if slot_peer[s] == -1:
-					bots[s] = SimpleBot.navigator(config.seed * 31 + s)
+					bots[s] = server_bot(config, s)
 			phase = Phase.RUNNING
 		else:
 			return []
@@ -99,7 +108,7 @@ func tick(now_ms: int) -> Array[SimEvent]:
 	var f := InputFrame.new(config.player_count)
 	for s in config.player_count:
 		if slot_peer[s] == -1 and slot_disconnected_ms[s] > 0 and not bots.has(s) and now_ms - slot_disconnected_ms[s] > BOT_TAKEOVER_MS:
-			bots[s] = SimpleBot.navigator(config.seed * 31 + s)   # casual policy: bot takeover until the player returns
+			bots[s] = server_bot(config, s)   # casual policy: bot takeover until the player returns
 		if bots.has(s):
 			f.dirs[s] = (bots[s] as Controller).decide(sim, s)
 		else:

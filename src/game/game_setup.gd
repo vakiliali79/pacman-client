@@ -14,6 +14,9 @@ var autopilot := false
 ## Simulation version of the match (tests and tools only; the game always
 ## plays the current version).
 var sim_version: int = SimVersion.SIM_VERSION
+## Arena AI opponents' skill (BotProfile.Skill, Expert included); -1 =
+## the difficulty's skill. Classic rivals keep the existing bot (P4).
+var bot_skill: int = -1
 
 
 static func classic(difficulty_: int = Difficulty.NORMAL, rivals: int = 0) -> GameSetup:
@@ -58,5 +61,6 @@ func duplicate_setup() -> GameSetup:
 	s.level_ref = level_ref
 	s.ghost_count = ghost_count
 	s.autopilot = autopilot
+	s.bot_skill = bot_skill
 	s.sim_version = sim_version
 	return s

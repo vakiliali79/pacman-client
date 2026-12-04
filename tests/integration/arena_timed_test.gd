@@ -209,7 +209,8 @@ func test_timed_replay_round_trip_and_tamper() -> void:
 	t.scores[1] += 10
 	check(not v.verify(t.to_bytes())["ok"], "inflated score rejected")
 	t = Replay.parse(bytes)["replay"]
-	t.inputs[t.inputs.size() / 2] ^= 1
+	for i in range(t.inputs.size() / 2, mini(t.inputs.size() / 2 + 8, t.inputs.size())):
+		t.inputs[i] ^= 1   # a run of inputs: a single one can be inert
 	check(not v.verify(t.to_bytes())["ok"], "changed input rejected")
 	t = Replay.parse(bytes)["replay"]
 	t.final_tick = 5000
