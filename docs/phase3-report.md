@@ -223,6 +223,12 @@ measurements (tile scale, clear time). Not in scope and not started: camera
 follow, minimap, HUD/UI, item respawn, AI changes (GhostBrain, bots),
 session wiring (`GameSetup.arena_large()` is 3.4), backend.
 
+**Review status:** implementation commit `8067a18`. The map layout was
+reviewed and **approved** (ASCII review per design §2.2), and the Xiaomi
+landscape tile size was **accepted** (see "Tile scale"). The layout is
+frozen as `arena:large_v1`, checksum `760855754e93546c`. Any later change
+gets a new ref (§2.3).
+
 ### The map (`src/levelgen/arena_mazes.gd`, ref `arena:large_v1`)
 Original hand-made layout, mirrored left/right. Digits are the pac spawns by
 slot (0 = human), `G` ghost spawns, `-` gate, `o` power orbs, `B` bonus tile,
@@ -350,19 +356,25 @@ same cell. Camera follow is 3.4b, so these figures are computed, not rendered.
 |---|---|---|---|---|---|---|---|
 | Xiaomi portrait, D-pad | 704 × 1108 | 33 | 55.92 | 957 × 1221 | 21.33 × 33.58 | x/y | 10.17 × 16.29 |
 | Xiaomi portrait, swipe | 704 × 1462 | 33 | 55.92 | 957 × 1221 | 21.33 × 37.0 | x | 10.17 × 18.0 |
-| Xiaomi landscape, D-pad | 2215 × 1264 | 52 | 49.57 | 1508 × 1924 | 29.0 × 24.31 | y | 14.0 × 11.65 |
-| Xiaomi landscape, swipe | 2577 × 1264 | 52 | 49.57 | 1508 × 1924 | 29.0 × 24.31 | y | 14.0 × 11.65 |
+| Xiaomi landscape, D-pad | 2215 × 1264 | 52 | 49.56* | 1508 × 1924 | 29.0 × 24.31 | y | 14.0 × 11.65 |
+| Xiaomi landscape, swipe | 2577 × 1264 | 52 | 49.56* | 1508 × 1924 | 29.0 × 24.31 | y | 14.0 × 11.65 |
 | 720×1600 portrait, D-pad | 704 × 1108 | 33 | 33.00 | 957 × 1221 | 21.33 × 33.58 | x/y | 10.17 × 16.29 |
 | 720×1600 portrait, swipe | 704 × 1462 | 33 | 33.00 | 957 × 1221 | 21.33 × 37.0 | x | 10.17 × 18.0 |
 | 720×1600 landscape, D-pad | 2214 × 1264 | 52 | 29.25 | 1508 × 1924 | 29.0 × 24.31 | y | 14.0 × 11.65 |
 | 720×1600 landscape, swipe | 2576 × 1264 | 52 | 29.25 | 1508 × 1924 | 29.0 × 24.31 | y | 14.0 × 11.65 |
 
+\* Exactly 52 × (1220 ÷ 1280) = **49.5625 px**. `results/phase3/large_map.json`
+records 49.57 because the tool divides by the rounded canvas width (2 845);
+the file is left as generated.
+
 - Shrink-to-fit, which the design rejects, would give a 24-unit cell in portrait (24 px on 720 × 1600, 41 px on the Xiaomi).
 - Look-ahead is ≥ 8 tiles on every followed axis (except at clamped map edges).
-- **Tile size rule:** met in portrait on both phones (55.9 px ≥ 50 on the Xiaomi, 33 px ≥ 29 on 720 × 1600). Met on 720 × 1600 landscape (29.25 ≥ 29). **Not met on Xiaomi landscape: 49.57 px against ≥ 50 px.**
-  - That is Classic's tile today: the design's 50 px came from an estimated 52.7-unit cell, and the measured cell is 52.
-  - The 27 × 33 fallback uses the same reference cell, so it would give the same 49.57 px. It cannot resolve this row.
-  - I did not switch to the fallback and did not create `arena:large_v1b`. Open for your decision (see Limitations).
+- **Tile size rule:** met in portrait on both phones (55.9 px ≥ 50 on the Xiaomi, 33 px ≥ 29 on 720 × 1600) and on 720 × 1600 landscape (29.25 ≥ 29).
+- **Accepted measurement, Xiaomi landscape: 49.5625 px** against the nominal ≥ 50 px. **Accepted by the project owner at the 3.2 review; not a blocking defect.**
+  - It is exactly Classic's existing tile on the same screen and orientation, which is what D4 requires ("same tile scale as Classic").
+  - The design's 50 px came from an estimated 52.7-unit cell; the real layout rounds down to a whole 52 units.
+  - The approved 27 × 33 fallback would not improve it: the tile comes from Classic's 21 × 24 layout in the play area, not from the Large map's size. The fallback was therefore not triggered, and `arena:large_v1b` was not created.
+  - The project's compatibility goal is a broad range of Android phones, screen sizes, resolutions and aspect ratios, not tuning for one device. The Xiaomi and 720 × 1600 profiles are reference measurements within that goal.
 - The other readability rows of §2.4 cannot be judged in 3.2 without the camera, HUD and minimap (3.4b/3.5) and a device build (needs your approval):
   - pellets, orbs and fruit at arm's length;
   - colour separation;
@@ -405,9 +417,9 @@ compared with the Small Arena (mode 1, `test:arena_8p`). Seconds are min / media
 - Not modified: `sim_v2.json`, the five 3.1 v3 entries, `test_mazes.gd`, `classic_mazes.gd`, the simulation core (`src/core`), GhostBrain, bots, UI, view, session, backend.
 
 ### Deviations and limitations
-1. **Xiaomi landscape tile 49.57 px < 50 px** (above). This is identical to Classic and cannot be fixed by the fallback. Options are to accept it as "equal to Classic" (the intent of D4), or another change, which would need your approval. The fallback was not built.
+1. **Xiaomi landscape tile 49.5625 px vs the nominal 50 px: accepted** at the 3.2 review as a measurement, not a defect. It equals Classic's tile, and the fallback would not change it.
 2. **Readability review incomplete.** Only the tile-size and look-ahead rows are measured. The visual rows need the camera, HUD and minimap (3.4b/3.5) and a device run (needs approval). Measurements are headless and ignore device safe-area insets.
-3. **ASCII review.** Design §2.2 says the ASCII draft is reviewed with you before it is frozen. The layout above is that draft. Its checksum is in the goldens. If you want changes, I suggest amending it before 3.3 (nothing has shipped), or giving it a new ref as §2.3 prescribes for later changes. Your call.
+3. **ASCII review: done and approved.** The layout above, checksum `760855754e93546c`, is frozen. It was cross-checked by an independent rebuild of the committed source and by the map tests.
 4. **Item count 408**, below the design's 450–550 estimate (an estimate, not a rule), so clear times are shorter (above).
 5. **Spawns chosen by search** over the layout rules plus the extra territory balance check (documented above). The first candidate set was replaced before anything was committed.
 6. Bots on the new map are unchanged (3.3 adds roaming and the stuck scans). The clear-time runs and golden scenarios show every bot collecting items, but no stuck scan was run in 3.2.

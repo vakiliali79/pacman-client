@@ -1,6 +1,6 @@
 # 08 — Development Roadmap
 
-Status: **Phase 0 complete (`phase0-report.md`); Phase 1 complete and approved (real-device run passed on a Xiaomi 2312DRA50G, `phase1-report.md`); Phase 2 complete (60 FPS on the Xiaomi, stabilisation pass in build 0.2.2, `phase2-report.md`). Phase 3 re-scoped to Arena `large_timed` (approved direction 2026-12-03); design in `phase3-design.md` **approved** (revision 3, commit `afbc343`); subphase 3.0 (baseline freeze) done; subphase 3.1 (timed mode, SIM_VERSION 3) done; subphase 3.2 (Large Arena map `arena:large_v1`) done, see `phase3-report.md`; 3.3 waits for a separate authorization.**
+Status: **Phase 0 complete (`phase0-report.md`); Phase 1 complete and approved (real-device run passed on a Xiaomi 2312DRA50G, `phase1-report.md`); Phase 2 complete (60 FPS on the Xiaomi, stabilisation pass in build 0.2.2, `phase2-report.md`). Phase 3 re-scoped to Arena `large_timed` (approved direction 2026-12-03); design in `phase3-design.md` **approved** (revision 3, commit `afbc343`); subphase 3.0 (baseline freeze) done; subphase 3.1 (timed mode, SIM_VERSION 3) done; subphase 3.2 (Large Arena map `arena:large_v1`) done, map review approved, see `phase3-report.md`; 3.3 waits for a separate authorization.**
 
 Each phase has a single goal, a deliverable you can run, and exit criteria. Phases are ordered so that **offline gameplay is fun before any online work**, and online work does not block offline polish. Phases marked ∥ can run in parallel with the previous one.
 
