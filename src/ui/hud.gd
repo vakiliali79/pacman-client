@@ -13,6 +13,8 @@ var _best := UiTheme.label("0", 30, Palette.GOLD)
 var _best_cap := UiTheme.label("BEST", 20, Palette.TEXT_DIM)
 var _pause := Button.new()
 var _lives := Control.new()
+## Large Arena: items collected (the tie-break), in the lives row.
+var _items := UiTheme.label("", 22, Palette.TEXT_DIM)
 var _cache := {}
 var _best_value := 0
 var _lives_n := 0
@@ -36,6 +38,11 @@ func _init() -> void:
 	_lives.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_lives.draw.connect(_draw_lives)
 	add_child(_lives)
+	_items.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	_items.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	_items.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_items.visible = false
+	add_child(_items)
 
 
 ## Places the HUD in a bar of `bar` size (portrait: top; landscape: side).
@@ -53,6 +60,7 @@ func arrange(bar: Rect2, vertical: bool) -> void:
 		_best.position = Vector2(w * 0.55, 30); _best.size = Vector2(w * 0.45 - pb - 32, 44)
 		_pause.position = Vector2(w - pb - 12, 10); _pause.size = Vector2(pb, pb)
 		_lives.position = Vector2(16, 86); _lives.size = Vector2(w * 0.6, 34)
+		_items.position = _lives.position; _items.size = _lives.size
 	else:
 		var y := 16.0
 		_pause.position = Vector2(w - pb - 12, y); _pause.size = Vector2(pb, pb)
@@ -64,6 +72,7 @@ func arrange(bar: Rect2, vertical: bool) -> void:
 			pair[1].horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 			y += 96
 		_lives.position = Vector2(16, y); _lives.size = Vector2(w - 32, 34)
+		_items.position = _lives.position; _items.size = _lives.size
 	_cache.clear()
 
 
@@ -112,6 +121,9 @@ func _refresh_large(s: GameSession) -> void:
 	var rank := s.human_rank()
 	var shared := s.sim.mode.ranks(s.sim).count(rank) > 1
 	_set_text(_best, "best", "%d%s / %d" % [rank, "=" if shared else "", s.sim.state.pacs.size()])
+	_items.visible = true
+	var items := s.sim.state.items_collected
+	_set_text(_items, "items", "ITEMS %d" % (items[GameSession.HUMAN] if items.size() > GameSession.HUMAN else 0))
 
 
 func _set_text(l: Label, key: String, text: String) -> void:

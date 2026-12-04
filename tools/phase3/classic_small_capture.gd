@@ -14,12 +14,16 @@ extends SceneTree
 
 var out := ""
 var layout := {}
+## --over: also capture the game-over / results panel of each case.
+var over := false
 
 
 func _initialize() -> void:
 	for a in OS.get_cmdline_user_args():
 		if a.begins_with("--out="):
 			out = a.trim_prefix("--out=")
+		if a == "--over":
+			over = true
 	DirAccess.make_dir_recursive_absolute(out)
 	_run.call_deferred()
 
@@ -56,6 +60,31 @@ func _run() -> void:
 			await _save(name + "_ready", gs)
 			await _frames(240)   # play: actors, items, effects, HUD
 			await _save(name + "_play", gs)
+			# game over / results panel (3.5): Classic with an idle player
+			# (loses its lives), Small Arena on autopilot (ends by its rules)
+			if over:
+				for ch in root.get_children():
+					ch.queue_free()
+				await _frames(2)
+				var s2: GameSetup = (c[1] as GameSetup).duplicate_setup()
+				s2.seed = 31
+				s2.autopilot = s2.mode != MatchConfig.MODE_CLASSIC
+				gs = load("res://scenes/game.tscn").instantiate()
+				gs.setup = s2
+				root.add_child(gs)
+				gs.view.fx._rng.seed = 7
+				gs.touch_fx._rng.seed = 7
+				await _frames(3)
+				gs.session.advance(GameSession.READY_SECONDS + 0.01)
+				var guard := 0
+				while gs.session.phase != GameSession.Phase.GAME_OVER and guard < 40000:
+					if gs.session.phase == GameSession.Phase.PLAYING:
+						gs.session.step_once()
+					else:
+						gs.session.advance(1.0 / 30.0)
+					guard += 1
+				await _frames(30)
+				await _save(name + "_over", gs)
 	print("CAPTURE done: %d images" % layout.size())
 	var f := FileAccess.open(out + "/layout.json", FileAccess.WRITE)
 	f.store_string(JSON.stringify(layout, "  ", true) + "\n")

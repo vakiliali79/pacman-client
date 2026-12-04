@@ -373,17 +373,8 @@ func _show_game_over() -> void:
 		lines.append(["NEW BEST!" if _new_best else "Best %s" % Hud._fmt(_best), 32, Palette.GOLD])
 		lines.append(["Reached level %d  -  %s" % [session.sim.state.level_index + 1, Difficulty.NAMES[setup.difficulty]], 26, Palette.TEXT_DIM])
 	elif setup.mode == MatchConfig.MODE_ARENA_TIMED and session.result != null:
-		# from the final snapshot: shared ranks ("2="), score and items;
-		# the full results screen is step 3.5
-		title = "MATCH OVER"
-		var res := session.result
-		var you := res.row_for(GameSession.HUMAN)
-		lines.append(["You placed %s%s of %d" % [_ordinal(you["rank"]), "=" if res.is_shared(GameSession.HUMAN) else "", res.player_count()], 38, Palette.GOLD])
-		for row in res.rows:
-			var slot: int = row["slot"]
-			lines.append(["%d%s  %s  %s  (%d items)" % [row["rank"], "=" if res.is_shared(slot) else ".", "You" if slot == 0 else "AI %d" % slot,
-					Hud._fmt(row["score"]), row["items"]], 26, Palette.PACS[slot % Palette.PACS.size()]])
-		lines.append(["Ghosts %d  -  Rivals %d  -  Deaths %d" % [you["ghosts_eaten"], you["rivals_eaten"], you["deaths"]], 22, Palette.TEXT_DIM])
+		_show_large_results(session.result)
+		return
 	else:
 		title = "MATCH OVER"
 		var order := session.sim.mode.placements(session.sim)
@@ -394,6 +385,22 @@ func _show_game_over() -> void:
 	if session.saved_replay_path != "":
 		lines.append(["Replay saved", 22, Palette.TEXT_DIM])
 	overlay.show_menu(title, lines, [["Play again", _restart], ["Main menu", _to_menu]])
+
+
+## Large Arena results (design §6.3), from the final snapshot only: your
+## placement ("2nd="), the table of all players (shared ranks "n=", score,
+## items), your personal statistics (not used for ranking) and the match
+## line. Play again (new seed, same choices), Main menu; Back = Main menu.
+func _show_large_results(res: MatchResult) -> void:
+	var you := res.row_for(res.human_slot)
+	var lines := [["You placed %s%s of %d" % [_ordinal(you["rank"]), "=" if res.is_shared(res.human_slot) else "", res.player_count()], 38, Palette.GOLD]]
+	var after := [
+		["Your stats: ghosts %d - rivals %d - deaths %d" % [you["ghosts_eaten"], you["rivals_eaten"], you["deaths"]], 24, Palette.TEXT],
+		["Ranked by score, then items. Stats do not count.", 20, Palette.TEXT_DIM],
+		["%s - Large - %d:%02d%s" % [Difficulty.NAMES[res.difficulty], res.ticks / Simulation.HZ / 60, res.ticks / Simulation.HZ % 60,
+				" - Replay saved" if res.replay_path != "" else ""], 22, Palette.TEXT_DIM],
+	]
+	overlay.show_menu("MATCH OVER", lines, [["Play again", _restart], ["Main menu", _to_menu]], ResultsTable.new(res), after)
 
 
 static func _ordinal(n: int) -> String:

@@ -39,15 +39,19 @@ func _init() -> void:
 
 
 ## lines: Array of [text, size, color]; buttons: Array of [text, Callable].
-func show_menu(title: String, lines: Array, buttons: Array) -> void:
+## Optional `content` (e.g. a results table) and `after` lines go between the
+## lines and the buttons.
+func show_menu(title: String, lines: Array, buttons: Array, content: Control = null, after: Array = []) -> void:
 	hide_all()
 	for c in _box.get_children():
 		c.queue_free()
 	_box.add_child(UiTheme.label(title, 54, Palette.ACCENT))
 	for l in lines:
-		var lab := UiTheme.label(l[0], l[1], l[2])
-		lab.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		_box.add_child(lab)
+		_add_line(l)
+	if content != null:
+		_box.add_child(content)
+	for l in after:
+		_add_line(l)
 	var first: Button = null
 	for b in buttons:
 		var btn := UiTheme.button(b[0], b[1])
@@ -59,6 +63,20 @@ func show_menu(title: String, lines: Array, buttons: Array) -> void:
 	visible = true
 	if first != null:
 		first.grab_focus.call_deferred()
+
+
+func _add_line(l: Array) -> void:
+	var lab := UiTheme.label(l[0], l[1], l[2])
+	lab.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_box.add_child(lab)
+
+
+## The open menu's content control (null if none), for tests.
+func content() -> Control:
+	for c in _box.get_children():
+		if c is ResultsTable and not c.is_queued_for_deletion():
+			return c
+	return null
 
 
 func show_banner(lines: Array) -> void:

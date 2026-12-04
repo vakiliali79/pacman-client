@@ -8,7 +8,12 @@ extends Control
 ## On a phone, user://autorun (device tests) or user://autorun_perf
 ## (performance test), written by the adb scripts, starts those directly.
 
+const ARENA_MAPS := ["Large - 3:00", "Small - classic"]
+
 var _root := VBoxContainer.new()
+## Arena setup labels that follow the choices (player count, rule summary).
+var arena_players: Label
+var arena_rules: Label
 
 
 func _ready() -> void:
@@ -88,15 +93,39 @@ func _show_classic() -> void:
 	_root.add_child(UiTheme.button("Back", _back, 80))
 
 
+## Arena setup (design §6.1): map (Large · 3:00 or Small · classic rules),
+## difficulty and AI opponents (1 + 1..7 = up to 8 players). The choices
+## persist in GameSettings; Start builds the matching GameSetup.
 func _show_arena() -> void:
 	_clear()
 	_root.add_child(UiTheme.label("ARENA vs AI", 56, Palette.ACCENT))
-	_root.add_child(UiTheme.label("3-minute free-for-all. Power up to hunt rivals.", 24, Palette.TEXT_DIM))
+	_root.add_child(UiTheme.label("Free-for-all. Power up to hunt rivals.", 24, Palette.TEXT_DIM))
+	_root.add_child(UiTheme.choice("Map", ARENA_MAPS, GameSettings.arena_map, func(i: int) -> void:
+		GameSettings.arena_map = i
+		_update_arena_text()))
 	_root.add_child(UiTheme.choice("Difficulty", Difficulty.NAMES, GameSettings.difficulty, func(i: int) -> void: GameSettings.difficulty = i))
-	_root.add_child(UiTheme.choice("AI opponents", ["1", "2", "3", "4", "5", "6", "7"], GameSettings.arena_bots - 1, func(i: int) -> void: GameSettings.arena_bots = i + 1))
-	_root.add_child(UiTheme.button("Start", func() -> void:
-		_start(GameSetup.arena(GameSettings.difficulty, GameSettings.arena_bots)), 110))
+	_root.add_child(UiTheme.choice("AI opponents", ["1", "2", "3", "4", "5", "6", "7"], GameSettings.arena_bots - 1, func(i: int) -> void:
+		GameSettings.arena_bots = i + 1
+		_update_arena_text()))
+	arena_players = UiTheme.label("", 28, Palette.TEXT)
+	_root.add_child(arena_players)
+	arena_rules = UiTheme.label("", 24, Palette.TEXT_DIM)
+	_root.add_child(arena_rules)
+	_update_arena_text()
+	var start := UiTheme.button("Start", func() -> void: _start(GameSettings.arena_setup()), 110)
+	_root.add_child(start)
 	_root.add_child(UiTheme.button("Back", _back, 80))
+	start.grab_focus.call_deferred()   # D-pad / keys: Start is the default, up selects options
+
+
+## Arena setup: the player count and the rule summary follow the choices.
+func _update_arena_text() -> void:
+	var n := GameSettings.arena_bots + 1
+	arena_players.text = "%d players: you + %d AI" % [n, GameSettings.arena_bots]
+	if GameSettings.arena_map == GameSettings.ARENA_LARGE:
+		arena_rules.text = "3 minutes - highest score wins\nties: most items collected"
+	else:
+		arena_rules.text = "Classic rules: ends when the maze\nis empty or at 3:00"
 
 
 func _show_settings() -> void:

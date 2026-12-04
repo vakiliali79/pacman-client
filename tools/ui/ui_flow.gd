@@ -113,6 +113,215 @@ func _skip(gs: GameScreen, ticks: int, until: Callable = Callable()) -> void:
 	await _frames(4)
 
 
+func _tap(c: Control) -> void:
+	var at := _win(c, c.get_global_rect().get_center())
+	for pressed in [true, false]:
+		var e := InputEventMouseButton.new()
+		e.button_index = MOUSE_BUTTON_LEFT
+		e.position = at
+		e.global_position = at
+		e.pressed = pressed
+		Input.parse_input_event(e)
+		await _frames(1)
+	await _frames(2)
+
+
+func _key(action: String) -> void:
+	for pressed in [true, false]:
+		var e := InputEventAction.new()
+		e.action = action
+		e.pressed = pressed
+		Input.parse_input_event(e)
+		await _frames(1)
+
+
+func _focused() -> Control:
+	return root.gui_get_focus_owner()
+
+
+## Arena setup screen rows (after _show_arena): option buttons of choice i.
+func _options(menu: Control, i: int) -> Array:
+	var rows: Array = menu._root.get_children().filter(func(c: Node) -> bool: return c is VBoxContainer and not c.is_queued_for_deletion())
+	return rows[i].get_child(1).get_children()
+
+
+func _button(menu: Control, text: String) -> Button:
+	for c in menu._root.get_children():
+		if c is Button and c.text == text and not c.is_queued_for_deletion():
+			return c
+	return null
+
+
+func _overlay_button(gs: GameScreen, text: String) -> Button:
+	for c in gs.overlay._box.get_children():
+		if c is Button and c.text == text and not c.is_queued_for_deletion():
+			return c
+	return null
+
+
+func _menu_scene() -> Control:
+	await _clear_root()
+	current_scene = null
+	var menu: Control = load("res://scenes/main_menu.tscn").instantiate()
+	root.add_child(menu)
+	current_scene = menu
+	await _frames(4)
+	return menu
+
+
+## Waits for a change_scene_to_file to land; returns the new scene.
+func _scene_change() -> Node:
+	for i in 10:
+		await _frames(1)
+	return current_scene
+
+
+func _ended(gs: GameScreen) -> void:
+	await _skip(gs, 6000)
+	await create_timer(GameScreen.TIME_UP_SECONDS + 0.3).timeout
+	await _frames(3)
+
+
+## Phase 3.5: Arena setup (map, difficulty, AI by touch and D-pad; persisted;
+## Back), Large results (all players, shared ranks, buttons, Back), Small
+## started from the menu is the 0.2.2 Arena.
+func _phase_3_5() -> void:
+	GameSettings.arena_map = GameSettings.ARENA_LARGE
+	GameSettings.arena_bots = 7
+	GameSettings.difficulty = Difficulty.NORMAL
+	var menu := await _menu_scene()
+	await _tap(_button(menu, "Arena vs AI"))
+	_check(menu.arena_rules != null and _button(menu, "Start") != null, "3.5 setup: Arena vs AI opens the setup by touch")
+	var map_opts := _options(menu, 0)
+	_check(map_opts.size() == 2 and map_opts[0].button_pressed and map_opts[0].text.begins_with("Large"), "3.5 setup: map choice, Large by default")
+	_check(menu.arena_players.text == "8 players: you + 7 AI" and menu.arena_rules.text.begins_with("3 minutes"), "3.5 setup: players and rules (%s / %s)" % [menu.arena_players.text, menu.arena_rules.text])
+	await _shot("19_arena_setup_large")
+	# touch: AI 3, Hard, Small
+	await _tap(_options(menu, 2)[2])
+	await _tap(_options(menu, 1)[2])
+	await _tap(map_opts[1])
+	_check(GameSettings.arena_bots == 3 and GameSettings.difficulty == Difficulty.HARD and GameSettings.arena_map == GameSettings.ARENA_SMALL,
+			"3.5 setup: touch selects AI 3, Hard, Small (%d %d %d)" % [GameSettings.arena_bots, GameSettings.difficulty, GameSettings.arena_map])
+	_check(menu.arena_players.text == "4 players: you + 3 AI" and menu.arena_rules.text.begins_with("Classic rules"), "3.5 setup: text follows the choices")
+	# Back saves and returns to the main menu
+	await _tap(_button(menu, "Back"))
+	var cfg := ConfigFile.new()
+	cfg.load(GameSettings.PATH)
+	_check(cfg.get_value("game", "arena_map", -1) == GameSettings.ARENA_SMALL and cfg.get_value("game", "arena_bots", -1) == 3 and cfg.get_value("game", "difficulty", -1) == Difficulty.HARD,
+			"3.5 setup: choices persist in settings.cfg")
+	_check(_button(menu, "Arena vs AI") != null and _button(menu, "Start") == null, "3.5 setup: Back returns to the main menu")
+	await _tap(_button(menu, "Arena vs AI"))
+	_check(_options(menu, 0)[1].button_pressed and _options(menu, 2)[2].button_pressed and _options(menu, 1)[2].button_pressed, "3.5 setup: the screen shows the saved choices")
+	# D-pad / keys: Start has focus; up to the map row, right/left, accept
+	await _frames(2)
+	_check(_focused() == _button(menu, "Start"), "3.5 setup: Start has the focus")
+	for i in 8:
+		if _focused() in _options(menu, 0):
+			break
+		await _key("ui_up")
+	_check(_focused() in _options(menu, 0), "3.5 setup: D-pad up reaches the map row")
+	for i in 3:
+		if _focused() == _options(menu, 0)[0]:
+			break
+		await _key("ui_left")
+	await _key("ui_accept")
+	_check(GameSettings.arena_map == GameSettings.ARENA_LARGE, "3.5 setup: D-pad selects Large")
+	await _key("ui_down")
+	for i in 4:
+		if _focused() == _options(menu, 1)[1]:
+			break
+		await _key("ui_left" if _options(menu, 1).find(_focused()) > 1 else "ui_right")
+	await _key("ui_accept")
+	_check(GameSettings.difficulty == Difficulty.NORMAL, "3.5 setup: D-pad selects Normal")
+	await _key("ui_down")
+	for i in 8:
+		if _focused() == _options(menu, 2)[6]:
+			break
+		await _key("ui_right")
+	await _key("ui_accept")
+	_check(GameSettings.arena_bots == 7, "3.5 setup: D-pad selects 7 AI")
+	for i in 8:
+		if _focused() == _button(menu, "Start"):
+			break
+		await _key("ui_down")
+	_check(_focused() == _button(menu, "Start"), "3.5 setup: D-pad down reaches Start")
+	# Start (D-pad accept) -> Large match with the chosen setup
+	await _key("ui_accept")
+	var gs: GameScreen = await _scene_change()
+	_check(gs is GameScreen and gs.setup.mode == MatchConfig.MODE_ARENA_TIMED and gs.setup.level_ref == LevelCatalog.ARENA_LARGE
+			and gs.setup.ai_count == 7 and gs.setup.difficulty == Difficulty.NORMAL and gs.session.sim.state.pacs.size() == 8,
+			"3.5 start: Large, Normal, 1 + 7 from the setup")
+	_check(gs.leaderboard != null and gs.minimap != null and gs.hud._items.visible and gs.hud._items.text == "ITEMS 0", "3.5 HUD: leaderboard, minimap, ITEMS")
+	# results: every player, ranks, score, items, highlighted you
+	await _ended(gs)
+	var res := gs.session.result
+	var table: ResultsTable = gs.overlay.content()
+	_check(gs.overlay.menu_open() and table != null and table.row_info.size() == 8, "3.5 results: table with all 8 players")
+	var ok := table != null
+	if ok:
+		for i in res.rows.size():
+			var row: Dictionary = res.rows[i]
+			var info: Dictionary = table.row_info[i]
+			ok = ok and info["slot"] == row["slot"] and info["rank_text"] == ResultsTable.rank_text(res, row["slot"]) \
+					and info["score_text"] == Hud._fmt(row["score"]) and info["items_text"] == str(row["items"]) and info["human"] == (row["slot"] == 0)
+	_check(ok, "3.5 results: rows = the result snapshot (rank, score, items, you)")
+	_check(_overlay_button(gs, "Play again") != null and _overlay_button(gs, "Main menu") != null, "3.5 results: Play again and Main menu")
+	await _shot("20_large_results")
+	# Play again: same choices, new seed, fresh match
+	var seed0 := gs.setup.seed
+	await _tap(_overlay_button(gs, "Play again"))
+	_check(gs.session.phase == GameSession.Phase.READY and gs.session.result == null and gs.setup.seed != seed0 and gs.session.sim.state.pacs.size() == 8
+			and not gs.overlay.menu_open() and gs.hud._mid.text == "3:00", "3.5 results: Play again starts a new Large match")
+	# ties: a snapshot with a shared 2nd place renders "2=" and skips 3
+	var tie := MatchResult.new()
+	tie.mode = MatchConfig.MODE_ARENA_TIMED
+	tie.difficulty = Difficulty.NORMAL
+	tie.ticks = 5400
+	var tie_rows := [[3, 1, 1320, 112], [0, 2, 1240, 118], [5, 2, 1240, 118], [1, 4, 1100, 97], [2, 5, 900, 80], [4, 6, 640, 51], [6, 6, 640, 51], [7, 8, 10, 2]]
+	for r in tie_rows:
+		tie.rows.append({"slot": r[0], "rank": r[1], "score": r[2], "items": r[3], "deaths": 1, "ghosts_eaten": 2, "rivals_eaten": 0, "bonuses_eaten": 0, "human": r[0] == 0})
+	gs.session.pause()
+	await _frames(2)
+	gs._show_large_results(tie)
+	await _frames(3)
+	table = gs.overlay.content()
+	var texts: Array = table.row_info.map(func(x: Dictionary) -> String: return x["rank_text"])
+	_check(texts == ["1", "2=", "2=", "4", "5", "6=", "6=", "8"], "3.5 results: shared ranks n= and skipped ranks (%s)" % str(texts))
+	var placed: Label = gs.overlay._box.get_child(1)
+	_check(placed.text == "You placed 2nd= of 8", "3.5 results: your placement (%s)" % placed.text)
+	await _shot("21_large_results_tie_constructed")
+	# Main menu
+	await _tap(_overlay_button(gs, "Main menu"))
+	menu = await _scene_change()
+	_check(menu != null and menu.has_method("_show_arena"), "3.5 results: Main menu returns to the menu")
+	# Back on the results screen = main menu
+	current_scene = null
+	var large := GameSettings.arena_setup()
+	large.seed = 35
+	gs = await _game(large)
+	current_scene = gs
+	await _ended(gs)
+	_check(gs.overlay.content() != null, "3.5 results shown (Back test)")
+	gs._notification(Node.NOTIFICATION_WM_GO_BACK_REQUEST)
+	menu = await _scene_change()
+	_check(menu != null and menu.has_method("_show_arena"), "3.5 results: Back returns to the menu")
+	# Small from the menu: mode 1 on test:arena_8p, 0.2.2 HUD and results
+	menu._show_arena()
+	await _frames(3)
+	await _tap(_options(menu, 0)[1])
+	await _tap(_button(menu, "Start"))
+	gs = await _scene_change()
+	_check(gs is GameScreen and gs.setup.mode == MatchConfig.MODE_ARENA_FFA and gs.setup.level_ref == TestMazes.REF_ARENA_8P and gs.session.sim.state.pacs.size() == 8,
+			"3.5 Small: starts mode 1 on test:arena_8p")
+	_check(gs.leaderboard == null and gs.minimap == null and not gs.view.camera_active() and not gs.hud._items.visible, "3.5 Small: no leaderboard, minimap, camera or ITEMS")
+	await _skip(gs, 6000)
+	await _frames(4)
+	_check(gs.session.phase == GameSession.Phase.GAME_OVER and gs.overlay.menu_open() and gs.overlay.content() == null, "3.5 Small: 0.2.2 results panel")
+	GameSettings.arena_map = GameSettings.ARENA_LARGE
+	GameSettings.save_settings()
+	current_scene = null
+
+
 func _run() -> void:
 	var t0 := Time.get_ticks_msec()
 	GameSettings.load_settings()
@@ -286,6 +495,7 @@ func _run() -> void:
 	await _frames(3)
 	_check(gs.overlay.menu_open(), "Large: match-over panel after the banner")
 	await _shot("18_large_match_over")
+	await _phase_3_5()
 	# --- performance test, both modes, at the Xiaomi's window size (1220 x
 	# 2712, wider than the 720 canvas; OS-level injection broke there).
 	# Frame-rate runs inject nothing; input runs inject swipes that are all

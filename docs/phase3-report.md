@@ -664,3 +664,54 @@ Limitations:
 - The extra CPU cost of the Large Arena is measured only on a software renderer.
 - In portrait the leaderboard sits over the maze (per design §6.2) and fades out of the way only with the minimap rule.
 - CI is still blocked by billing; all results above are local runs.
+
+## 3.5 Large Arena setup and results UI
+
+Scope: design §6.1–§6.3, §7.2 step 3.5. These are UI changes only. Simulation, rules, scoring, duration, AI, map, camera and minimap are unchanged.
+
+### What changed
+- **Arena setup** (`main_menu.gd`, main menu → "Arena vs AI"):
+  - **Map:** *Large - 3:00* (mode 2, default) or *Small - classic* (the 0.2.2 Arena: mode 1, `test:arena_8p`).
+  - **Difficulty:** Easy, Normal or Hard.
+  - **AI opponents:** 1–7, for up to 8 players. A line shows the player count ("8 players: you + 7 AI").
+  - **Rule summary:** follows the chosen map.
+  - **Saving:** the choices persist in `settings.cfg` (`GameSettings.arena_map`, new, default Large, also for upgraded installs).
+  - **Start:** builds the setup through `GameSettings.arena_setup()`.
+  - **Keys and D-pad:** Start has focus, and the arrow keys or D-pad reach every option.
+- **In-game HUD, Large only:** `ITEMS n` (your items collected, the tie-break) in the lives row. Portrait: under the score. Landscape: above the leaderboard. Timer, RANK "n=" and the live leaderboard are as approved in 3.4.
+- **Results** (`results_table.gd`, new; `GameScreen._show_large_results`), built only from the `MatchResult` snapshot:
+  - "You placed 2nd= of 8".
+  - A table of every player in rank order: rank (shared ranks "n=", the next rank skipped), slot colour and name, score, items. Your row is gold.
+  - Your stats line (ghosts, rivals, deaths), with a note that stats don't count for rank.
+  - "Normal - Large - 3:00 - Replay saved".
+  - **Play again** (same choices, new seed) and **Main menu**. Back also returns to the main menu.
+  - `Overlay.show_menu` accepts an optional content control. Classic and Small results still use the same lines.
+- **Tools:**
+  - `tools/phase3/large_flow_capture.gd` (new): media of the full flow.
+  - `classic_small_capture.gd` now also captures the game-over and results panel (`--over`).
+
+### Results (x86_64, Godot 4.7.2)
+| Check (design §7.2, 3.5) | Result |
+|---|---|
+| UI flow (`tools/ui/ui_flow.gd`), headless and Xvfb | **PASS, 66 checks (28 new).** Setup: map, difficulty and AI chosen by touch and by D-pad / keys; player and rule text follow the choices; choices saved in `settings.cfg` and shown again; Back. Start gives Large, Normal, 1 + 7 (mode, map, AI count, 8 pacs). Results after a real 1 + 7 match: 8 rows equal the snapshot (rank text, score, items, you). Play again starts a new Large match (new seed, 3:00). A constructed tie snapshot renders 1, 2=, 2=, 4, 5, 6=, 6=, 8 and "You placed 2nd= of 8". Main menu and Back return to the menu. Small from the menu is mode 1 on `test:arena_8p`, with no leaderboard, minimap, camera or ITEMS and the 0.2.2 results panel |
+| Classic and Small unchanged (deterministic capture, `--fixed-fps 60`, 3.4b code `04ebceb` vs 3.5) | **27 of 27 screenshots pixel-identical** (Classic solo, Classic 3 rivals, Small 1 + 7 at 720 × 1600, 1600 × 720 and 720 × 1280; READY, play, game over / results panel). Layout JSON identical. The 0.2.2 reference is chained through 3.4b (same method as 3.4b) |
+| `arena_setup_test.gd` (new, 2) | pass. All 7 × 3 choices map to the right setup (Large: mode 2, large map, 5 400 ticks, 1 + n pacs; Small: the 0.2.2 Arena); results table tie and skip rendering |
+| Large view flow (rerun because the HUD changed) | PASS, 126 checks (no overlap of the HUD, leaderboard, minimap and D-pad) |
+| Focused regression | `game_session` 12, `large_session` 8, `view_input` 9: all pass |
+
+Media (`results/phase3/media_3_5/`, real scenes and a real 1 + 7 match, seed 3505, human on autopilot, 720 × 1600 and 1600 × 720): main menu, Small and Large setup, READY, gameplay at 1:59, last seconds (gold timer), TIME!, results. Both orientations give the same result, as expected from determinism.
+
+Observation, by design: with 8 players the Large maze is empty after about 30 s (as measured in 3.2). Without respawn (D3), scores after that change only through ghosts and rivals. Item respawn stays a separately approved extension (design §5).
+
+### Android APK
+`build/android/pacman-arena-phase3.5-debug.apk`:
+- debug, armeabi-v7a and arm64-v8a, existing "Android" preset;
+- signature verified with `apksigner`;
+- SHA-256 `f63708ed038ae25eec647908f923105e4ad69ccfbaaa9a76bc398e8c544c3e7a`.
+
+It is not committed (`/build/` is ignored). Large Arena is now playable from the menu. It has not been installed or run on a device (3.7).
+
+### Limitations
+- No device run (3.7).
+- The tie screenshot uses a constructed snapshot; real matches seldom tie on both score and items. Ranking ties are covered by the 3.4 tests.
+- CI is still blocked by billing.
