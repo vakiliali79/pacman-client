@@ -103,13 +103,9 @@ func test_personality_targets() -> void:
 	var px := p.tx - GhostAI.FLANK_PIVOT
 	check_eq(GhostAI.chase_tile(sim, fl, p, far), DistanceField.nearest_walkable(lvl, 2 * px - stalker.tx, 2 * p.ty - stalker.ty), "Flanker: pivot reflected from the Stalker")
 	var dr := gs[3]
-	check_eq(GhostAI.chase_tile(sim, dr, p, far), pt, "Drifter far away: the pac")
-	var near := -1
-	for d in Dir.ORDER:
-		if lvl.pac_dirs[pt] & (1 << d) != 0:
-			near = lvl.idx(p.tx + Dir.DX[d], p.ty + Dir.DY[d])
-	check(DistanceField.between(lvl, near, pt) <= GhostAI.DRIFT_NEAR)
-	check_eq(GhostAI.chase_tile(sim, dr, p, near), GhostAI.scatter_tile(lvl, dr), "Drifter near: its corner")
+	var behind := JunctionGraph.of(lvl).walk(lvl, pt, Dir.RIGHT)[0]
+	check_eq(GhostAI.chase_tile(sim, dr, p, behind), behind, "Drifter behind the pac: holds the junction it left")
+	check_eq(GhostAI.chase_tile(sim, dr, p, far), pt if DistanceField.between(lvl, far, behind) >= DistanceField.between(lvl, far, pt) else behind, "Drifter: the junction behind only when nearer than the pac")
 	for g in gs:
 		var c := GhostAI.scatter_tile(lvl, g)
 		check(lvl.is_walkable_tile(c), "corner %d walkable" % g.id)
@@ -140,3 +136,83 @@ func test_v4_runs_are_sound_and_deterministic() -> void:
 		var b := DeterminismSuite.run_scenario(sc, 4)
 		check_eq(a["final"], b["final"], "%s: deterministic" % Difficulty.NAMES[d])
 		check_eq(a["ticks_run"], 1800)
+
+
+## Tier 2 pincer: the closest hunter chases, the others take distinct escape
+## junctions away from it; a lone hunter just chases.
+func test_tier_2_pincer_assignment() -> void:
+	var lvl := LevelCatalog.first_level(LevelCatalog.ARENA_LARGE)
+	var sim := _sim(Difficulty.HARD, lvl)
+	var jg := JunctionGraph.of(lvl)
+	var walk := _walkable(lvl)
+	var p := sim.state.pacs[0]
+	var gs := sim.state.ghosts
+	var cases := 0
+	for k in 60:
+		var pt := walk[(k * 37 + 9) % walk.size()]
+		if jg.is_junction[pt] == 1 or JunctionGraph.exits(lvl, pt) != 2:
+			continue
+		_put(lvl, p, pt, Dir.NONE)
+		var field := DistanceField.from(lvl, pt)
+		# lead next to the pac, two more hunters farther away
+		var spots: Array[int] = []
+		for w in walk:
+			if field[w] == 1 and spots.is_empty():
+				spots.append(w)
+		for w in walk:
+			if field[w] >= 10 and field[w] <= 20 and spots.size() < 3:
+				spots.append(w)
+		if spots.size() < 3:
+			continue
+		for i in 3:
+			_put(lvl, gs[i], spots[i])
+			gs[i].mode = GhostState.MODE_ACTIVE
+			sim.state.ghost_target[i] = p.id
+		gs[3].mode = GhostState.MODE_HOUSE
+		check_eq(GhostAI.pincer_tile(sim, gs[0], p), -1, "the lead chases directly")
+		var exits := GhostAI.escape_junctions(lvl, pt, spots[0])
+		var a := GhostAI.pincer_tile(sim, gs[1], p)
+		var b := GhostAI.pincer_tile(sim, gs[2], p)
+		for e in [a, b]:
+			check(e == -1 or exits.has(e), "an escape junction (%d)" % e)
+		check(a == -1 or a != b, "distinct junctions")
+		var from_lead := DistanceField.from(lvl, spots[0])
+		for e in exits:
+			check(from_lead[e] >= from_lead[pt], "no junction on the lead's side")
+		check(a >= 0 or b >= 0, "a pincer formed at %d" % pt)
+		sim.state.ghost_target[1] = GhostAI.NO_TARGET
+		sim.state.ghost_target[2] = GhostAI.NO_TARGET
+		check_eq(GhostAI.pincer_tile(sim, gs[0], p), -1, "alone: no pincer")
+		cases += 1
+	check(cases >= 5, "pincer cases (%d)" % cases)
+
+
+## Tier 2 lets two ghosts share a pac (the pincer pair); tier 1 spreads them.
+func test_tier_2_pairs_up() -> void:
+	var lvl := LevelCatalog.first_level(LevelCatalog.ARENA_LARGE)
+	for d in [Difficulty.NORMAL, Difficulty.HARD]:
+		var sim := _sim(d, lvl)
+		var walk := _walkable(lvl)
+		var here := walk[walk.size() / 2]
+		var f := DistanceField.from(lvl, here)
+		var near := -1
+		var far := -1
+		for w in walk:
+			if near < 0 and f[w] == 5:
+				near = w
+			if far < 0 and f[w] == 9:
+				far = w
+		_put(lvl, sim.state.pacs[0], near)
+		_put(lvl, sim.state.pacs[1], far)
+		for o in sim.state.ghosts:
+			o.mode = GhostState.MODE_HOUSE
+		var other := sim.state.ghosts[1]
+		other.mode = GhostState.MODE_ACTIVE
+		sim.state.ghost_target[1] = 0
+		var g := sim.state.ghosts[0]
+		g.mode = GhostState.MODE_ACTIVE
+		var t := GhostAI.select_target(sim, g, here)
+		if d == Difficulty.NORMAL:
+			check(t == sim.state.pacs[1], "tier 1: the spread cost sends it to the free pac")
+		else:
+			check(t == sim.state.pacs[0], "tier 2: joins the hunter on the nearer pac")

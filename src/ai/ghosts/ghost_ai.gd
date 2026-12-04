@@ -7,8 +7,14 @@ class_name GhostAI
 ## Tiers (Ruleset.ghost_tier, by difficulty):
 ## * 0 Easy: the legacy simple brain (straight-line steering, nearest pac).
 ## * 1 Normal: shortest-path steering (DistanceField) towards a personality
-##   target on the hunted pac.
-## * 2 Hard: tier 1 + coordinated pincers (Phase 4.4).
+##   target on the hunted pac. During scatter a ghost still goes for a
+##   huntable pac within SCATTER_NEAR tiles (path steering really reaches
+##   the corners, so a pure scatter would leave the maze empty of ghosts).
+## * 2 Hard: tier 1 + coordinated pincers: when two or more ghosts hunt the
+##   same pac (pairs are not penalised by the spread cost here), the one
+##   closest to it chases it; the others take distinct
+##   junctions on the pac's other escape routes (greedy by path distance,
+##   in ghost id order). Re-planned at every decision; no extra state.
 ##
 ## Multiplayer targeting (tiers 1-2): the hunted pac is chosen by utility
 ## (-path distance, + the score leader, - other ghosts already on it) and
@@ -26,7 +32,7 @@ const NAMES: Array[String] = ["Stalker", "Ambusher", "Flanker", "Drifter"]
 
 const AMBUSH_AHEAD := 4   ## Ambusher: tiles ahead of the pac
 const FLANK_PIVOT := 2    ## Flanker: pivot ahead of the pac, reflected from the Stalker
-const DRIFT_NEAR := 8     ## Drifter: retreats to its corner within this path distance
+const SCATTER_NEAR := 6  ## scatter: still hunt a pac this close (path tiles)
 const FLEE_RADIUS := 8    ## flee Charged pacs within this path distance
 const LOCK_TICKS := 90    ## target lock: 3 s
 const SWITCH_MARGIN := 4  ## utility (tiles) a new target needs after the lock
@@ -60,13 +66,16 @@ static func choose_dir(sim: Simulation, g: GhostState) -> int:
 	if sim.ghost_tier == 0:
 		return GhostBrain.choose_dir(sim, g)
 	var goal := -1
-	if sim.is_scatter():
+	if sim.is_scatter() and not _huntable_within(sim, here, SCATTER_NEAR):
 		goal = scatter_tile(lvl, g)
 	else:
 		var p := select_target(sim, g, here)
 		if p == null:
 			return options[sim.state.rng.range_n(options.size())]
-		goal = chase_tile(sim, g, p, here)
+		if sim.ghost_tier >= 2:
+			goal = pincer_tile(sim, g, p)
+		if goal < 0:
+			goal = chase_tile(sim, g, p, here)
 	return step_towards(lvl, here, options, DistanceField.from(lvl, goal), false)
 
 
@@ -131,7 +140,10 @@ static func select_target(sim: Simulation, g: GhostState, here: int) -> PacState
 		var dist := DistanceField.from(lvl, lvl.idx(p.tx, p.ty))[here]
 		if dist >= DistanceField.FAR:
 			continue
-		var u := -dist + (W_LEADER if p.score == top else 0) - W_SPREAD * hunters(sim, p.id, g.id)
+		var crowd := hunters(sim, p.id, g.id)
+		if sim.ghost_tier >= 2:
+			crowd = maxi(0, crowd - 1)   # a pair is the pincer, not crowding
+		var u := -dist + (W_LEADER if p.score == top else 0) - W_SPREAD * crowd
 		if best == null or u > best_u:
 			best_u = u
 			best = p
@@ -177,9 +189,20 @@ static func chase_tile(sim: Simulation, g: GhostState, p: PacState, here: int) -
 				if t >= 0:
 					return t
 		DRIFTER:
-			if DistanceField.from(lvl, pt)[here] <= DRIFT_NEAR:
-				return scatter_tile(lvl, g)
+			# closes the corridor behind the pac when it gets there first
+			if p.dir != Dir.NONE:
+				var e := JunctionGraph.of(lvl).walk(lvl, pt, Dir.opposite(p.dir))[0]
+				if e != pt and DistanceField.from(lvl, e)[here] < DistanceField.from(lvl, pt)[here]:
+					return e
 	return pt
+
+
+## True when an alive, uncharged pac is within `radius` path tiles.
+static func _huntable_within(sim: Simulation, tile: int, radius: int) -> bool:
+	for q in sim.state.pacs:
+		if q.alive and q.power_ticks == 0 and DistanceField.from(sim.level, sim.level.idx(q.tx, q.ty))[tile] <= radius:
+			return true
+	return false
 
 
 ## The Flanker's reference ghost: the lowest-id active Stalker hunting the
@@ -194,3 +217,60 @@ static func _flank_reference(sim: Simulation, g: GhostState, slot: int) -> Ghost
 		if fallback == null:
 			fallback = o
 	return fallback
+
+
+## Tier 2: the escape junction assigned to `g` for the pincer on pac `p`,
+## or -1 (no pincer: fewer than two hunters, `g` leads, nothing left to
+## cover, or `g` is already there; plain tier 1 chase then).
+static func pincer_tile(sim: Simulation, g: GhostState, p: PacState) -> int:
+	var lvl := sim.level
+	var team: Array[GhostState] = []
+	for o in sim.state.ghosts:
+		if o.mode == GhostState.MODE_ACTIVE and int(sim.state.ghost_target[o.id]) == p.id:
+			team.append(o)
+	if team.size() < 2 or not team.has(g):
+		return -1
+	var pt := lvl.idx(p.tx, p.ty)
+	var to_pac := DistanceField.from(lvl, pt)
+	var lead := team[0]
+	for o in team:
+		if to_pac[lvl.idx(o.tx, o.ty)] < to_pac[lvl.idx(lead.tx, lead.ty)]:
+			lead = o
+	if lead == g:
+		return -1
+	var exits := escape_junctions(lvl, pt, lvl.idx(lead.tx, lead.ty))
+	var taken := PackedInt32Array()
+	for o in team:
+		if o == lead:
+			continue
+		var ot := lvl.idx(o.tx, o.ty)
+		var best := -1
+		var best_d := DistanceField.FAR
+		for e in exits:
+			if taken.has(e):
+				continue
+			var d := DistanceField.from(lvl, e)[ot]
+			if d < best_d:
+				best_d = d
+				best = e
+		if o == g:
+			return best if best >= 0 and best_d > 1 else -1
+		if best >= 0:
+			taken.append(best)
+	return -1
+
+
+## The pac's escape junctions: the end of the corridor in each open
+## direction from `pac` (the next junction; dead ends are skipped), except
+## routes on the lead hunter's side (closer to `lead` than the pac is).
+static func escape_junctions(lvl: LevelData, pac: int, lead: int) -> PackedInt32Array:
+	var jg := JunctionGraph.of(lvl)
+	var from_lead := DistanceField.from(lvl, lead)
+	var out := PackedInt32Array()
+	for d in Dir.ORDER:
+		if lvl.pac_dirs[pac] & (1 << d) == 0:
+			continue
+		var e := jg.walk(lvl, pac, d)[0]
+		if jg.is_junction[e] == 1 and e != pac and from_lead[e] >= from_lead[pac] and not out.has(e):
+			out.append(e)
+	return out
