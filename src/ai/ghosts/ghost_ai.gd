@@ -1,10 +1,129 @@
 class_name GhostAI
-## Version 4 ghost AI for the Arena modes (docs/phase4-plan.md, P1-P3):
-## tier 0 = the legacy simple brain, tier 1 = shortest-path steering with
-## personalities, tier 2 = tier 1 + coordinated pincers. Classic and
-## versions 2/3 never come here (Simulation.ghost_tier < 0 -> GhostBrain).
-## Deterministic: only simulation state and the simulation RNG.
+## Version 4 ghost AI for the Arena modes (docs/phase4-plan.md, P1-P3).
+## Classic and versions 2/3 never come here (Simulation.ghost_tier < 0 ->
+## GhostBrain). Deterministic: only simulation state, the static maze and the
+## simulation RNG; decisions at tile centres, ghosts in id order.
+##
+## Tiers (Ruleset.ghost_tier, by difficulty):
+## * 0 Easy: the legacy simple brain (straight-line steering, nearest pac).
+## * 1 Normal: shortest-path steering (DistanceField) towards a personality
+##   target on the hunted pac.
+## * 2 Hard: tier 1 + coordinated pincers (Phase 4.4).
+
+enum { STALKER, AMBUSHER, FLANKER, DRIFTER }
+const NAMES: Array[String] = ["Stalker", "Ambusher", "Flanker", "Drifter"]
+
+const AMBUSH_AHEAD := 4   ## Ambusher: tiles ahead of the pac
+const FLANK_PIVOT := 2    ## Flanker: pivot ahead of the pac, reflected from the Stalker
+const DRIFT_NEAR := 8     ## Drifter: retreats to its corner within this path distance
+
+
+static func personality(g: GhostState) -> int:
+	return g.id % 4
 
 
 static func choose_dir(sim: Simulation, g: GhostState) -> int:
-	return GhostBrain.choose_dir(sim, g)
+	if sim.ghost_tier == 0:
+		return GhostBrain.choose_dir(sim, g)
+	var lvl := sim.level
+	var here := lvl.idx(g.tx, g.ty)
+	var mask := lvl.pac_dirs[here]
+	var back := Dir.opposite(g.dir)
+	var options: Array[int] = []
+	for d in Dir.ORDER:
+		if d != back and mask & (1 << d) != 0:
+			options.append(d)
+	if options.is_empty():
+		return back if back != Dir.NONE and mask & (1 << back) != 0 else Dir.NONE
+	if options.size() == 1:
+		return options[0]
+	if g.mode == GhostState.MODE_FRIGHTENED:
+		return options[sim.state.rng.range_n(options.size())]
+	var goal := -1
+	if sim.is_scatter():
+		goal = scatter_tile(lvl, g)
+	else:
+		var p := target_pac(sim, here)
+		if p == null:
+			return options[sim.state.rng.range_n(options.size())]
+		goal = chase_tile(sim, g, p, here)
+	return step_towards(lvl, here, options, DistanceField.from(lvl, goal), false)
+
+
+## The option whose next tile is nearest to (or, `away`, farthest from) the
+## field's source; ties keep Dir.ORDER.
+static func step_towards(lvl: LevelData, here: int, options: Array[int], field: PackedInt32Array, away: bool) -> int:
+	var best := options[0]
+	var best_v := -1 if away else 0x7FFFFFFF
+	var w := lvl.width
+	for d in options:
+		var v := field[lvl.idx(here % w + Dir.DX[d], here / w + Dir.DY[d])]
+		if (away and v > best_v) or (not away and v < best_v):
+			best_v = v
+			best = d
+	return best
+
+
+## Scatter corner (by ghost id, as the legacy brain), snapped to the nearest
+## walkable tile.
+static func scatter_tile(lvl: LevelData, g: GhostState) -> int:
+	var corner := g.id % 4
+	var key := "corner_%d" % corner
+	if not lvl.ai_cache.has(key):
+		var x := lvl.width - 1 if corner == 0 or corner == 2 else 0
+		var y := 0 if corner < 2 else lvl.height - 1
+		lvl.ai_cache[key] = DistanceField.nearest_walkable(lvl, x, y)
+	return lvl.ai_cache[key]
+
+
+## The hunted pac: the nearest alive, unpowered pac by path distance from
+## `tile` (lowest slot on ties), or null.
+static func target_pac(sim: Simulation, tile: int) -> PacState:
+	var best: PacState = null
+	var best_d := DistanceField.FAR
+	for p in sim.state.pacs:
+		if not p.alive or p.power_ticks > 0:
+			continue
+		var d := DistanceField.from(sim.level, sim.level.idx(p.tx, p.ty))[tile]
+		if d < best_d:
+			best_d = d
+			best = p
+	return best
+
+
+## Personality target on pac `p` (a walkable tile index).
+static func chase_tile(sim: Simulation, g: GhostState, p: PacState, here: int) -> int:
+	var lvl := sim.level
+	var pt := lvl.idx(p.tx, p.ty)
+	match personality(g):
+		AMBUSHER:
+			if p.dir != Dir.NONE:
+				var t := DistanceField.nearest_walkable(lvl, p.tx + Dir.DX[p.dir] * AMBUSH_AHEAD, p.ty + Dir.DY[p.dir] * AMBUSH_AHEAD)
+				if t >= 0:
+					return t
+		FLANKER:
+			var ref := _flank_reference(sim, g)
+			if ref != null:
+				var px := p.tx + (Dir.DX[p.dir] * FLANK_PIVOT if p.dir != Dir.NONE else 0)
+				var py := p.ty + (Dir.DY[p.dir] * FLANK_PIVOT if p.dir != Dir.NONE else 0)
+				var t := DistanceField.nearest_walkable(lvl, 2 * px - ref.tx, 2 * py - ref.ty)
+				if t >= 0:
+					return t
+		DRIFTER:
+			if DistanceField.from(lvl, pt)[here] <= DRIFT_NEAR:
+				return scatter_tile(lvl, g)
+	return pt
+
+
+## The Flanker's reference ghost: the lowest-id active Stalker, else the
+## lowest-id other active ghost; null if alone.
+static func _flank_reference(sim: Simulation, g: GhostState) -> GhostState:
+	var fallback: GhostState = null
+	for o in sim.state.ghosts:
+		if o.id == g.id or o.mode != GhostState.MODE_ACTIVE:
+			continue
+		if personality(o) == STALKER:
+			return o
+		if fallback == null:
+			fallback = o
+	return fallback

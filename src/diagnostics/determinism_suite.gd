@@ -33,6 +33,19 @@ const SCENARIOS_V3: Array = [
 	["large_timed4_mixed", MatchConfig.MODE_ARENA_TIMED, -3250004, 4, 4, 6000, "mixed", LevelCatalog.ARENA_LARGE],
 ]
 
+## Sim version 4 scenarios (golden/sim_v4.json): the Arena modes with the
+## version 4 ghost tiers, one per difficulty preset (the 9th field). The
+## file is provisional while Phase 4 tunes the AI; frozen when 0.4.0 ships.
+## [name, mode, seed, players, ghosts, ticks, controller kind, level ref, difficulty]
+const SCENARIOS_V4: Array = [
+	["ffa4_mixed_easy", MatchConfig.MODE_ARENA_FFA, 0x4E000004, 4, 4, 5400, "mixed", TestMazes.REF_ARENA_8P, Difficulty.EASY],
+	["ffa4_mixed_normal", MatchConfig.MODE_ARENA_FFA, 0x4E010004, 4, 4, 5400, "mixed", TestMazes.REF_ARENA_8P, Difficulty.NORMAL],
+	["ffa8_bots_hard", MatchConfig.MODE_ARENA_FFA, 0x4E020008, 8, 4, 5400, "bot", TestMazes.REF_ARENA_8P, Difficulty.HARD],
+	["timed8_bots_normal", MatchConfig.MODE_ARENA_TIMED, 4240008, 8, 4, 6000, "bot", TestMazes.REF_ARENA_8P, Difficulty.NORMAL],
+	["large_timed8_bots_normal", MatchConfig.MODE_ARENA_TIMED, 4250008, 8, 4, 6000, "bot", LevelCatalog.ARENA_LARGE, Difficulty.NORMAL],
+	["large_timed4_mixed_hard", MatchConfig.MODE_ARENA_TIMED, -4250004, 4, 4, 6000, "mixed", LevelCatalog.ARENA_LARGE, Difficulty.HARD],
+]
+
 
 ## The version 2 scenarios, stamped with `version` (2 or 3).
 static func run_all(version: int = 2) -> Dictionary:
@@ -50,6 +63,14 @@ static func run_all_v3() -> Dictionary:
 	return out
 
 
+## The version 4 scenarios.
+static func run_all_v4() -> Dictionary:
+	var out := {}
+	for sc in SCENARIOS_V4:
+		out[sc[0]] = run_scenario(sc, 4)
+	return out
+
+
 static func _level_ref(sc: Array) -> String:
 	return sc[7] if sc.size() > 7 else TestMazes.REF_ARENA_8P
 
@@ -61,6 +82,8 @@ static func run_scenario(sc: Array, version: int = 2) -> Dictionary:
 	cfg.seed = sc[2]
 	cfg.player_count = sc[3]
 	cfg.ghost_count = sc[4]
+	if sc.size() > 8:
+		cfg.ruleset = Difficulty.ruleset(cfg.mode, sc[8], version)
 	var ticks: int = sc[5]
 	var kind: String = sc[6]
 	var sim := Simulation.new(cfg, LevelCatalog.first_level(_level_ref(sc)))
@@ -118,6 +141,8 @@ static func record_replay(sc: Array, version: int = SimVersion.SIM_VERSION) -> P
 	var cfg := MatchConfig.new()
 	cfg.sim_version = version
 	cfg.mode = sc[1]; cfg.seed = sc[2]; cfg.player_count = sc[3]; cfg.ghost_count = sc[4]
+	if sc.size() > 8:
+		cfg.ruleset = Difficulty.ruleset(cfg.mode, sc[8], version)
 	var live := Simulation.new(cfg, LevelCatalog.first_level(_level_ref(sc)))
 	var ctrls: Array[Controller] = []
 	for i in cfg.player_count:
@@ -140,4 +165,6 @@ static func record_replay(sc: Array, version: int = SimVersion.SIM_VERSION) -> P
 ## Re-simulates a scenario purely from its recorded replay (no controllers),
 ## proving that a replay reproduces the run (basis for replay verification).
 static func verify_replay_roundtrip(sc: Array, version: int = SimVersion.SIM_VERSION) -> bool:
-	return ReplayVerifier.new().verify(record_replay(sc, version))["ok"]
+	var v := ReplayVerifier.new()
+	v.allowed_difficulties = [Difficulty.EASY, Difficulty.NORMAL, Difficulty.HARD]
+	return v.verify(record_replay(sc, version))["ok"]

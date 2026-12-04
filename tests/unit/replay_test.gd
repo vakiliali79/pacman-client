@@ -62,12 +62,14 @@ func test_bad_lengths_inside_valid_digest_are_rejected() -> void:
 	check_eq(Replay.parse(head)["error"], "bad_length")
 
 
+## A single input can have no effect (pressed while dead, or against a
+## wall), so this reverses a run of consecutive inputs from the middle.
 func test_tampered_input_is_detected() -> void:
 	var r := _parsed()
-	var i := r.inputs.size() / 2
-	var v := r.inputs[i]
-	var d := v & 0xF
-	r.inputs[i] = (v & ~0xF) | (Dir.opposite(d))
+	var mid := r.inputs.size() / 2
+	for i in range(mid, mini(mid + 8, r.inputs.size())):
+		var v := r.inputs[i]
+		r.inputs[i] = (v & ~0xF) | Dir.opposite(v & 0xF)
 	var res := _verify(r)
 	check(not res["ok"], "changed input accepted")
 	check(res["error"] in ["checkpoint_mismatch", "final_hash_mismatch"], res["error"])

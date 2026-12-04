@@ -4,6 +4,8 @@ Status: **Approved with changes (P4 rejected), in implementation.** Decisions: P
 
 Implementation notes:
 - The ghost tier is in the ruleset (format 2) only for v4+ Arena configs; `MatchConfig` keeps it consistent with (mode, version), and the verifier rejects a tier in a v2/v3 or Classic ruleset, or its absence in a v4 Arena one.
+- 4.1: pathing services built (`src/ai/pathing/`); Large map cold field about 0.5 ms headless, cached per level.
+- 4.2: tier 1 = shortest-path steering with Stalker, Ambusher, Flanker and Drifter (by ghost id). Warden and Tracker are not built: they are gated by level index, and the Arena modes never advance levels. Measured headless, Large map, 8 pacs + 6 ghosts: ghost AI about 40 µs per tick (tier 0: 6 µs). `golden/sim_v4.json` is provisional until 0.4.0.
 - Relative fright (P3) needs no new state fields: a v4 Arena ghost stays ACTIVE when a power orb is eaten, flees (at fright speed) only from nearby Charged pacs, is eaten by any Charged pac it touches, and still kills uncharged pacs.
 
 Sources:

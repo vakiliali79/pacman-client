@@ -2,6 +2,7 @@ extends TestCase
 ## Fails if any simulation output changes.
 ## golden/sim_v2.json: the version 2 scenarios. Never regenerated; they must
 ##   match when stamped as version 2 and when stamped as version 3.
+## golden/sim_v4.json: the version 4 ghost-tier scenarios (--v4).
 ## golden/sim_v3.json: the mode 2 scenarios of version 3 (independent file):
 ##   godot --headless --path . -s tools/determinism/run_suite.gd -- out.json --v3
 
@@ -58,12 +59,20 @@ func test_matches_golden_hashes_v3() -> void:
 	_compare(load_golden(3), DeterminismSuite.run_all_v3(), KEYS + KEYS_V3, "v3")
 
 
+## Version 4 (provisional until 0.4.0): Arena scenarios on each ghost tier.
+func test_matches_golden_hashes_v4() -> void:
+	check_eq(int(load_golden(4).get("sim_version", 0)), 4, "sim_v4.json is the version 4 file")
+	_compare(load_golden(4), DeterminismSuite.run_all_v4(), KEYS + KEYS_V3, "v4")
+
+
 func test_replay_reproduces_run() -> void:
 	for sc in DeterminismSuite.SCENARIOS:
 		check(DeterminismSuite.verify_replay_roundtrip(sc, 2), "v2 replay mismatch for " + str(sc[0]))
 		check(DeterminismSuite.verify_replay_roundtrip(sc, 3), "v3-stamped replay mismatch for " + str(sc[0]))
 	for sc in DeterminismSuite.SCENARIOS_V3:
 		check(DeterminismSuite.verify_replay_roundtrip(sc, 3), "v3 replay mismatch for " + str(sc[0]))
+	for sc in DeterminismSuite.SCENARIOS_V4:
+		check(DeterminismSuite.verify_replay_roundtrip(sc, 4), "v4 replay mismatch for " + str(sc[0]))
 
 
 ## JSON numbers parse as floats; normalise both sides through one JSON round trip.
