@@ -34,6 +34,7 @@ static func between(lvl: LevelData, a: int, b: int) -> int:
 
 static func _bfs(lvl: LevelData, sources: PackedInt32Array) -> PackedInt32Array:
 	var n := lvl.width * lvl.height
+	var nbr := neighbours(lvl)
 	var dist := PackedInt32Array()
 	dist.resize(n)
 	dist.fill(FAR)
@@ -46,21 +47,38 @@ static func _bfs(lvl: LevelData, sources: PackedInt32Array) -> PackedInt32Array:
 			queue[tail] = s
 			tail += 1
 	var head := 0
-	var w := lvl.width
 	while head < tail:
 		var c := queue[head]
 		head += 1
-		var mask := lvl.pac_dirs[c]
 		var nd := dist[c] + 1
-		for d in Dir.ORDER:
-			if mask & (1 << d) == 0:
-				continue
-			var j := lvl.idx(c % w + Dir.DX[d], c / w + Dir.DY[d])
-			if dist[j] == FAR:
+		var k := c * 4
+		for e in 4:
+			var j := nbr[k + e]
+			if j >= 0 and dist[j] == FAR:
 				dist[j] = nd
 				queue[tail] = j
 				tail += 1
 	return dist
+
+
+## Per tile, its 4 open neighbours in `Dir.ORDER` (-1 where closed), from
+## `pac_dirs` (tunnels included). Built once per level and cached on it.
+static func neighbours(lvl: LevelData) -> PackedInt32Array:
+	var nbr: PackedInt32Array = lvl.ai_cache.get("nbr", PackedInt32Array())
+	if not nbr.is_empty():
+		return nbr
+	var n := lvl.width * lvl.height
+	var w := lvl.width
+	nbr.resize(n * 4)
+	nbr.fill(-1)
+	for c in n:
+		var mask := lvl.pac_dirs[c]
+		for e in 4:
+			var d: int = Dir.ORDER[e]
+			if mask & (1 << d) != 0:
+				nbr[c * 4 + e] = lvl.idx(c % w + Dir.DX[d], c / w + Dir.DY[d])
+	lvl.ai_cache["nbr"] = nbr
+	return nbr
 
 
 ## The walkable tile nearest to (x, y) (clamped into the map), searching

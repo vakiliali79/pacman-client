@@ -1,0 +1,25 @@
+{
+ "seeds": 1000,
+ "start": 0,
+ "jobs": 4,
+ "wall_seconds": 75.4,
+ "failures": [],
+ "ticks": 552699,
+ "events": 103770,
+ "levels_cleared": 18,
+ "classic_seeds": 334,
+ "ffa_seeds": 0,
+ "tuned_rulesets": 362,
+ "matches_ended": 178,
+ "timed_seeds": 666,
+ "timed": true,
+ "large": true,
+ "by_level": {
+  "arena:large_v1": 666,
+  "test:arena_small": 163,
+  "test:open_arena": 171
+ },
+ "arch": "x86_64",
+ "sim_version": 4,
+ "game_seconds_simulated": 18423
+}

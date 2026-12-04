@@ -145,7 +145,6 @@ func _plan(sim: Simulation, p: PacState, start: int, threats: Array) -> Array:
 	dist[start] = 0
 	first[start] = Dir.NONE
 	var head := 0
-	var w := lvl.width
 	var near_danger := _danger(ghost_f, rival_fs, start, guarded)
 
 	var best_t := -1
@@ -154,7 +153,15 @@ func _plan(sim: Simulation, p: PacState, start: int, threats: Array) -> Array:
 	var nearest_item := -1
 	var hunting := charge > profile.hunt_reserve + SAFE_CHARGE and profile.hunts
 	var roam_goal := _roam_goal(sim, p) if st.items_left == 0 else -1
-	var rival_f := _rival_field(sim, p) if profile.contest and st.items_left > 0 else PackedInt32Array()
+	var race: Array = _rival_fields(sim, p) if profile.contest and st.items_left > 0 else []
+	var nbr := DistanceField.neighbours(lvl)
+	var bounded := roam_goal < 0 and _recover_tile < 0
+	var items := st.items
+	var has_rivals := not rival_fs.is_empty()
+	var check_ghosts := not guarded and not ghost_f.is_empty()
+	var horizon := profile.danger_horizon
+	var exact := profile.exact_timing
+	var approach_gap := maxi(margin, 1)
 	var ps := sim.config.ruleset.pac_speed
 	var gs := sim.config.ruleset.ghost_speed
 	while head < tail:
@@ -165,11 +172,16 @@ func _plan(sim: Simulation, p: PacState, start: int, threats: Array) -> Array:
 		if c != start or p.prog > 0:
 			var v := 0
 			var m := Mode.FORAGE
-			var item := st.items[c]
+			var item := items[c]
 			if item == LevelData.ITEM_PELLET:
 				v = profile.w_pellet
 				if profile.clusters:
-					v += profile.w_pellet * _items_next_to(lvl, st.items, c) / 2
+					var near := 0
+					for e in 4:
+						var k := nbr[c * 4 + e]
+						if k >= 0 and items[k] != LevelData.ITEM_NONE:
+							near += 1
+					v += profile.w_pellet * near / 2
 			elif item == LevelData.ITEM_POWER:
 				v = profile.w_power if charge == 0 else profile.w_power / 3
 				m = Mode.POWER
@@ -177,43 +189,68 @@ func _plan(sim: Simulation, p: PacState, start: int, threats: Array) -> Array:
 					v += 4 * profile.w_power
 			if item != LevelData.ITEM_NONE and nearest_item < 0:
 				nearest_item = c
-			if v > 0 and not rival_f.is_empty() and rival_f[c] + RACE_LEAD <= d:
-				v = maxi(1, v / 2)   # a rival clearly gets there first
-			if st.bonus_ticks > 0 and c == lvl.bonus_tile and d * 1024 / sim.config.ruleset.pac_speed < st.bonus_ticks:
-				v += profile.w_bonus
+			var extra := 0
+			if st.bonus_ticks > 0 and c == lvl.bonus_tile and d * 1024 / ps < st.bonus_ticks:
+				extra += profile.w_bonus
 				m = Mode.BONUS
-			if hunting and d * 1024 / sim.config.ruleset.pac_speed < charge - profile.hunt_reserve:
+			if hunting and d * 1024 / ps < charge - profile.hunt_reserve:
 				var prey := _prey_at(sim, p, c, d)
 				if prey > 0:
-					v += profile.w_hunt * prey
+					extra += profile.w_hunt * prey
 					m = Mode.HUNT
-			if c == roam_goal and v == 0:
-				v = 1
+			var total := v + extra
+			if c == roam_goal and total == 0:
+				total = 1
 				m = Mode.ROAM
 			if c == _recover_tile:
-				v = 1000
+				total = 1000
 				m = Mode.RECOVER
-			if v > 0 and (d <= profile.lookahead or m == Mode.ROAM or m == Mode.RECOVER):
-				var u := v * 1000 / (d + 2)
+			if total > 0 and (d <= profile.lookahead or m == Mode.ROAM or m == Mode.RECOVER):
+				var u := total * 1000 / (d + 2)
+				# race awareness halves the item's value when a rival clearly
+				# gets there first; checked only when the tile could win (the
+				# discount never raises a value)
+				if (best_t < 0 or u > best_u) and v > 0 and m != Mode.RECOVER and d <= profile.lookahead:
+					for rf: PackedInt32Array in race:
+						if rf[c] + RACE_LEAD <= d:
+							u = (maxi(1, v / 2) + extra) * 1000 / (d + 2)
+							break
 				if best_t < 0 or u > best_u:
 					best_u = u
 					best_t = c
 					best_mode = m
-		var mask := lvl.pac_dirs[c]
-		for o in Dir.ORDER:
-			if mask & (1 << o) == 0:
+		# past the lookahead only roam and recovery goals count: once a goal
+		# is found, farther tiles cannot change the choice
+		if bounded and best_t >= 0 and d >= profile.lookahead:
+			continue
+		for e in 4:
+			var j := nbr[c * 4 + e]
+			if j < 0 or dist[j] >= 0:
 				continue
-			var j := lvl.idx(c % w + Dir.DX[o], c / w + Dir.DY[o])
-			if dist[j] >= 0:
-				continue
-			if not _safe(ghost_f, rival_fs, j, d + 1, guarded, margin, ps, gs):
-				continue
-			# a step toward a near ghost closes the gap from both sides:
-			# arriving first is not enough there (the corridor becomes a trap)
-			if not guarded and not ghost_f.is_empty() and ghost_f[j] < ghost_f[c] \
-					and ghost_f[j] <= APPROACH_NEAR and ghost_f[j] - (d + 1) <= maxi(margin, 1):
-				continue
-			dist[j] = d + 1
+			var o: int = Dir.ORDER[e]
+			var nd := d + 1
+			# safety, inlined from _safe() (the hot loop)
+			if has_rivals:
+				var caught := false
+				for f: PackedInt32Array in rival_fs:
+					if f[j] - nd <= margin:
+						caught = true
+						break
+				if caught:
+					continue
+			if check_ghosts:
+				var gj := ghost_f[j]
+				if gj <= horizon:
+					if exact:
+						if gj * ps <= (nd + margin) * gs:
+							continue
+					elif gj - nd <= margin:
+						continue
+					# a step toward a near ghost closes the gap from both sides:
+					# arriving first is not enough (the corridor becomes a trap)
+					if gj < ghost_f[c] and gj <= APPROACH_NEAR and gj - nd <= approach_gap:
+						continue
+			dist[j] = nd
 			first[j] = o if c == start else first[c]
 			queue[tail] = j
 			tail += 1
@@ -299,23 +336,14 @@ func _safe(ghost_f: PackedInt32Array, rival_fs: Array, t: int, dist: int, guarde
 	return g - dist > margin
 
 
-## Items on the open neighbours of tile `t`.
-static func _items_next_to(lvl: LevelData, items: PackedByteArray, t: int) -> int:
-	var n := 0
-	var m := lvl.pac_dirs[t]
-	for o in Dir.ORDER:
-		if m & (1 << o) != 0 and items[lvl.idx(t % lvl.width + Dir.DX[o], t / lvl.width + Dir.DY[o])] != LevelData.ITEM_NONE:
-			n += 1
-	return n
-
-
-## Path distance to the nearest other alive pac (race awareness).
-static func _rival_field(sim: Simulation, p: PacState) -> PackedInt32Array:
-	var src := PackedInt32Array()
+## Path-distance fields of the other alive pacs (race awareness); fields
+## from a tile are cached on the level, so this costs no search.
+static func _rival_fields(sim: Simulation, p: PacState) -> Array:
+	var out: Array = []
 	for r in sim.state.pacs:
 		if r.id != p.id and r.alive:
-			src.append(sim.level.idx(r.tx, r.ty))
-	return DistanceField.multi(sim.level, src) if not src.is_empty() else PackedInt32Array()
+			out.append(DistanceField.from(sim.level, sim.level.idx(r.tx, r.ty)))
+	return out
 
 
 func _danger(ghost_f: PackedInt32Array, rival_fs: Array, t: int, guarded: bool) -> int:
@@ -350,7 +378,7 @@ func _prey_at(sim: Simulation, p: PacState, t: int, dist: int) -> int:
 func _escape(sim: Simulation, start: int, ghost_f: PackedInt32Array, rival_fs: Array, guarded: bool) -> int:
 	var lvl := sim.level
 	var n := lvl.width * lvl.height
-	var w := lvl.width
+	var nbr := DistanceField.neighbours(lvl)
 	var dist := PackedInt32Array()
 	dist.resize(n)
 	dist.fill(-1)
@@ -372,13 +400,11 @@ func _escape(sim: Simulation, start: int, ghost_f: PackedInt32Array, rival_fs: A
 			if v > best_v:
 				best_v = v
 				best = first[c]
-		var mask := lvl.pac_dirs[c]
-		for o in Dir.ORDER:
-			if mask & (1 << o) == 0:
+		for e in 4:
+			var j := nbr[c * 4 + e]
+			if j < 0 or dist[j] >= 0:
 				continue
-			var j := lvl.idx(c % w + Dir.DX[o], c / w + Dir.DY[o])
-			if dist[j] >= 0:
-				continue
+			var o: int = Dir.ORDER[e]
 			dist[j] = dist[c] + 1
 			first[j] = o if c == start else first[c]
 			queue[tail] = j

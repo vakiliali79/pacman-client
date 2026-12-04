@@ -1,0 +1,97 @@
+{
+ "arch": "x86_64",
+ "bots": 7,
+ "engine": "4.7.2-stable (official)",
+ "ghosts": 6,
+ "host": "headless, cloud container (not a phone)",
+ "map": "arena:large_v1",
+ "pacs": 8,
+ "runs": [
+  {
+   "bot_skill": "Normal",
+   "bots_us": {
+    "max": 3494,
+    "mean": 444.2,
+    "p99": 1525
+   },
+   "ghost_tier": 0,
+   "sim_us": {
+    "max": 558,
+    "mean": 169.8,
+    "p99": 341
+   }
+  },
+  {
+   "bot_skill": "Expert",
+   "bots_us": {
+    "max": 6802,
+    "mean": 778.5,
+    "p99": 4544
+   },
+   "ghost_tier": 0,
+   "sim_us": {
+    "max": 501,
+    "mean": 172.9,
+    "p99": 342
+   }
+  },
+  {
+   "bot_skill": "Normal",
+   "bots_us": {
+    "max": 2581,
+    "mean": 415.4,
+    "p99": 1578
+   },
+   "ghost_tier": 1,
+   "sim_us": {
+    "max": 692,
+    "mean": 175.1,
+    "p99": 310
+   }
+  },
+  {
+   "bot_skill": "Expert",
+   "bots_us": {
+    "max": 28406,
+    "mean": 801.1,
+    "p99": 5050
+   },
+   "ghost_tier": 1,
+   "sim_us": {
+    "max": 3394,
+    "mean": 198.2,
+    "p99": 416
+   }
+  },
+  {
+   "bot_skill": "Normal",
+   "bots_us": {
+    "max": 2764,
+    "mean": 429.2,
+    "p99": 1759
+   },
+   "ghost_tier": 2,
+   "sim_us": {
+    "max": 2093,
+    "mean": 183.2,
+    "p99": 356
+   }
+  },
+  {
+   "bot_skill": "Expert",
+   "bots_us": {
+    "max": 8911,
+    "mean": 764.8,
+    "p99": 4798
+   },
+   "ghost_tier": 2,
+   "sim_us": {
+    "max": 629,
+    "mean": 181.6,
+    "p99": 296
+   }
+  }
+ ],
+ "seeds": 3,
+ "ticks": 1800
+}

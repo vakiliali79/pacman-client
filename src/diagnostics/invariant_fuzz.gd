@@ -82,7 +82,7 @@ static func make_case(seed: int, timed: bool = false, large: bool = false) -> Di
 	var sparse := classic and rng.range_n(4) == 0
 	if sparse:
 		kinds[0] = 1                   # a pellet-seeking bot, so levels get cleared
-	return {
+	var case := {
 		"seed": seed, "cfg": cfg, "level_ref": level_ref, "kinds": kinds,
 		"ticks": 300 + rng.range_n(600),
 		"sparse_items": sparse,   # reach level clears
@@ -91,6 +91,11 @@ static func make_case(seed: int, timed: bool = false, large: bool = false) -> Di
 		"tuned": tuned,
 		"rng": rng,
 	}
+	# Phase 4: v4 Arena seeds cover every ghost tier (drawn last, so the
+	# cases above stay as they were)
+	if cfg.ruleset.ghost_tier >= 0:
+		cfg.ruleset.ghost_tier = rng.range_n(3)
+	return case
 
 
 ## Runs one seed. Returns {"seed", "ok", "violation", "ticks", "events", ...}.
@@ -117,7 +122,12 @@ static func run_seed(seed: int, timed: bool = false, large: bool = false) -> Dic
 	for i in n:
 		match c["kinds"][i]:
 			0: ctrls.append(ScriptedController.new(seed * 7 + i))
-			1: ctrls.append(SimpleBot.new())
+			1:
+				# v4 Arena: every other bot is a UtilityBot of some skill and style
+				if cfg.ruleset.ghost_tier >= 0 and (seed + i) % 2 == 1:
+					ctrls.append(UtilityBot.with_profile((seed + i) % 4, i % 4, seed + i))
+				else:
+					ctrls.append(SimpleBot.new())
 			_: ctrls.append(Controller.new())
 	var replay := Replay.new()
 	var check_replay: bool = c["check_replay"] and not c["sparse_items"]
