@@ -36,6 +36,9 @@ var pac_reachable := PackedByteArray()
 ## walkable for pacs (PATH) / for ghosts using the gate (not WALL).
 var pac_dirs := PackedByteArray()
 var ghost_dirs := PackedByteArray()
+## Derived AI data (distance fields, junction graph), filled lazily by ai/.
+## Not level content: no part of checksum(), never serialized.
+var ai_cache := {}
 
 
 func idx(x: int, y: int) -> int:
@@ -48,6 +51,11 @@ func is_open(x: int, y: int) -> bool:
 
 
 ## Walkable for a ghost that may use the gate (leaving or returning home).
+## A corridor tile pacs can reach from their spawns (AI pathing).
+func is_walkable_tile(t: int) -> bool:
+	return tiles[t] == PATH and pac_reachable[t] == 1
+
+
 func is_ghost_open(x: int, y: int) -> bool:
 	return tiles[idx(x, y)] != WALL
 
