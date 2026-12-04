@@ -761,3 +761,55 @@ Note: the existing "ObjectDB instances leaked at exit" warning of the test runne
 - No live Nakama or Arena Server process run; the server tests use the in-memory transport.
 - No deploy.
 - CI is blocked by billing.
+
+## 3.7 Verification, device run and Phase 3 closure
+
+### Real-device validation (manual)
+- **Method:** the user installed the Phase 3.5 APK (SHA-256 `f63708ed038ae25eec647908f923105e4ad69ccfbaaa9a76bc398e8c544c3e7a`) on their Android phone. They played through the manual checklist: lifecycle, Classic and Small Arena regression, Large Arena with several AI counts and all difficulties, timer and results, camera, tunnels, minimap, portrait and landscape, touch and D-pad, pause, resume and backgrounding.
+- **Result:** reported as **passed**: "everything worked correctly, with no visible issues". No defects were reported, so nothing was fixed.
+
+**Not measured or not run** (nothing is assumed for these):
+- Device model, Android version and screen resolution were not reported.
+- The scripted adb tests were not run (`run_device_tests.sh`: on-device golden tests, replays, fuzz; `run_perf_test.sh`: frame times).
+- FPS and frame pacing, memory, temperature, battery, and the stopwatch timing of a 180 s match were not measured.
+- The 20–30 min stability run has no recorded duration.
+
+The on-device criteria of design §7.2 (step 3.7) therefore rest only on the manual confirmation, not on recorded measurements:
+- ≥ 57 FPS and P95 ≤ 20 ms;
+- golden tests identical on ARM;
+- timer within 1 s;
+- memory stable.
+
+### Automated (build host x86_64, Godot 4.7.2; not a device)
+- Full client test suite: **160 passed, 0 failed**, headless, run after 3.6.
+- The subphase results above (3.4–3.6) stand: UI flow, the Large view flow, deterministic captures, Go tests.
+- Perf numbers are host (llvmpipe) only.
+- No tests were repeated for the closure.
+
+### Final Phase 3 build
+`build/android/pacman-arena-0.3.0-phase3-debug.apk`:
+- versionName `0.3.0-phase3`, versionCode 6 (only the label changed in `export_presets.cfg`);
+- debug-signed, arm64-v8a and armeabi-v7a;
+- `apksigner` verified;
+- SHA-256 `9f378fbcba49fcbe4d032e3232442e16cf81b261f5aaaa97370e43b06f5de209`.
+
+It differs from the device-tested 3.5 APK only by:
+- the 3.6 Arena Server files (`src/server/match_host.gd`, `server_match.gd`), which the phone app's offline flow never runs;
+- the version label.
+
+The final APK itself was not run on a device. It is not committed (`/build/` is ignored).
+
+### Phase 3 closed
+- Mode 2 Large Arena: 180 s, ranking by score then items, shared ranks.
+- 29 × 37 map, AI roaming.
+- Session, timer and leaderboard.
+- Camera follow and minimap.
+- Setup and results UI.
+- Arena Server and backend sync, not deployed.
+- `SIM_VERSION` 3 with v2 compatibility confirmed by the reviewer: v2 is valid for Classic and Small Arena, v2 rejects Large Arena, and v3 supports modes 0–2.
+
+**Open items carried forward:**
+- On-device measurements (perf script, golden tests on ARM, long stability), to run whenever a device is attached.
+- Item respawn (design §5): not implemented.
+- Phase 3b (procedural levels): deferred.
+- CI is blocked by billing.
