@@ -1,24 +1,55 @@
 extends TestCase
-## Fails if any simulation output changes. If the change is intentional, bump
-## SimVersion.SIM_VERSION and regenerate the golden file:
-##   godot --headless --path . -s tools/determinism/run_suite.gd -- out.json
+## Fails if any simulation output changes.
+## golden/sim_v2.json: the version 2 scenarios. Never regenerated; they must
+##   match when stamped as version 2 and when stamped as version 3.
+## golden/sim_v3.json: the mode 2 scenarios of version 3 (independent file):
+##   godot --headless --path . -s tools/determinism/run_suite.gd -- out.json --v3
+
+const KEYS := ["level", "ticks_run", "tick_chain", "final", "checkpoints", "scores"]
+const KEYS_V3 := ["ended", "end_reason", "items_left", "items_collected", "ranks"]
+
+
+static func load_golden(version: int) -> Dictionary:
+	var path := "res://tests/determinism/golden/sim_v%d.json" % version
+	var parsed: Variant = JSON.parse_string(FileAccess.get_file_as_string(path))
+	return parsed if parsed is Dictionary else {}
+
+
+func _compare(golden: Dictionary, actual: Dictionary, keys: Array, label: String) -> void:
+	check(not golden.is_empty() and golden["scenarios"].size() == actual.size(), "%s: golden file present, same scenarios" % label)
+	for name: String in golden.get("scenarios", {}):
+		var g: Dictionary = golden["scenarios"][name]
+		check(actual.has(name), "%s: scenario %s ran" % [label, name])
+		if not actual.has(name):
+			continue
+		var a: Dictionary = actual[name]
+		for key in keys:
+			check_eq(_norm(a.get(key)), _norm(g.get(key)), "%s %s.%s (arch %s)" % [label, name, key, Engine.get_architecture_name()])
 
 
 func test_matches_golden_hashes() -> void:
-	var path := "res://tests/determinism/golden/sim_v%d.json" % SimVersion.SIM_VERSION
-	var golden: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(path))
-	check(golden != null, "missing golden file " + path)
-	var actual := DeterminismSuite.run_all()
-	for name: String in golden["scenarios"]:
-		var g: Dictionary = golden["scenarios"][name]
-		var a: Dictionary = actual[name]
-		for key in ["level", "ticks_run", "tick_chain", "final", "checkpoints", "scores"]:
-			check_eq(_norm(a[key]), _norm(g[key]), "%s.%s (arch %s)" % [name, key, Engine.get_architecture_name()])
+	_compare(load_golden(2), DeterminismSuite.run_all(2), KEYS, "v2")
+
+
+## Classic and Small Arena are byte-identical in version 3: every state hash,
+## the per-tick chain, checkpoints, scores, events and inputs. ("replay_bytes"
+## is the zstd-compressed file size; the version number inside the replay
+## changes it by a few bytes, so it is not compared here.)
+func test_v2_scenarios_identical_when_stamped_v3() -> void:
+	_compare(load_golden(2), DeterminismSuite.run_all(3), KEYS + ["events", "inputs"], "v2 stamped v3")
+
+
+func test_matches_golden_hashes_v3() -> void:
+	check_eq(int(load_golden(3).get("sim_version", 0)), 3, "sim_v3.json is the version 3 file")
+	_compare(load_golden(3), DeterminismSuite.run_all_v3(), KEYS + KEYS_V3, "v3")
 
 
 func test_replay_reproduces_run() -> void:
 	for sc in DeterminismSuite.SCENARIOS:
-		check(DeterminismSuite.verify_replay_roundtrip(sc), "replay mismatch for " + str(sc[0]))
+		check(DeterminismSuite.verify_replay_roundtrip(sc, 2), "v2 replay mismatch for " + str(sc[0]))
+		check(DeterminismSuite.verify_replay_roundtrip(sc, 3), "v3-stamped replay mismatch for " + str(sc[0]))
+	for sc in DeterminismSuite.SCENARIOS_V3:
+		check(DeterminismSuite.verify_replay_roundtrip(sc, 3), "v3 replay mismatch for " + str(sc[0]))
 
 
 ## JSON numbers parse as floats; normalise both sides through one JSON round trip.

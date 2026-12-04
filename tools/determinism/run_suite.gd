@@ -1,23 +1,29 @@
 extends SceneTree
-## godot --headless --path . -s tools/determinism/run_suite.gd -- <out.json>
+## godot --headless --path . -s tools/determinism/run_suite.gd -- <out.json> [--v3]
 ## Prints the suite result as JSON and optionally writes it to a file.
+## Without --v3: the sim version 2 scenarios (format of golden/sim_v2.json).
+## With --v3: the sim version 3 (mode 2) scenarios (golden/sim_v3.json).
+## The version 2 golden file is never regenerated (design §4.4).
 
 
 func _initialize() -> void:
+	var args := OS.get_cmdline_user_args()
+	var v3 := "--v3" in args
 	var t0 := Time.get_ticks_msec()
 	var result := {
 		"engine": Engine.get_version_info()["string"],
 		"arch": Engine.get_architecture_name(),
 		"os": OS.get_name(),
-		"sim_version": SimVersion.SIM_VERSION,
-		"scenarios": DeterminismSuite.run_all(),
+		"sim_version": 3 if v3 else 2,
+		"scenarios": DeterminismSuite.run_all_v3() if v3 else DeterminismSuite.run_all(2),
 	}
 	var elapsed := Time.get_ticks_msec() - t0
 	var text := JSON.stringify(result, "  ", true)
 	print(text)
 	print("elapsed_ms=%d" % elapsed)
-	var args := OS.get_cmdline_user_args()
-	if args.size() > 0:
-		var f := FileAccess.open(args[0], FileAccess.WRITE)
-		f.store_string(text)
+	for a in args:
+		if not a.begins_with("--"):
+			var f := FileAccess.open(a, FileAccess.WRITE)
+			f.store_string(text)
+			break
 	quit(0)

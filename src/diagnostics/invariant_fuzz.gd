@@ -19,8 +19,10 @@ extends RefCounted
 ##  I8  serialize -> deserialize is exact; a cloned state stepped with the same
 ##      inputs gives the same hashes (sampled)
 ##  I9  end conditions: FFA ends at the time limit or with an empty maze;
-##      Classic ends exactly when every pac is out of lives
+##      Classic ends exactly when every pac is out of lives; mode 2 (timed
+##      runs) ends exactly after match_ticks steps, never earlier
 ##  I10 replays of the run verify (sampled)
+##  I11 mode 2: items_collected rises by the pellets and orbs picked up
 
 const EATEN_LIMIT := 600
 static var debug_tick := -1
@@ -36,7 +38,9 @@ static func _dump(st: SimState) -> String:
 const LEAVING_LIMIT := 300
 
 
-static func make_case(seed: int) -> Dictionary:
+## timed: Arena seeds run mode 2 (large_timed) instead of Arena FFA; the
+## random draws are the same, so the default (timed = false) is unchanged.
+static func make_case(seed: int, timed: bool = false) -> Dictionary:
 	var rng := DetRng.new()
 	rng.reseed(seed)
 	var classic := rng.range_n(3) == 0
@@ -50,7 +54,7 @@ static func make_case(seed: int) -> Dictionary:
 		level_ref = [TestMazes.REF_ARENA_8P, TestMazes.REF_ARENA_SMALL, TestMazes.REF_OPEN_ARENA][pick]
 		players = 1 + rng.range_n([8, 4, 2][pick])
 	var cfg := MatchConfig.new()
-	cfg.mode = MatchConfig.MODE_CLASSIC if classic else MatchConfig.MODE_ARENA_FFA
+	cfg.mode = MatchConfig.MODE_CLASSIC if classic else (MatchConfig.MODE_ARENA_TIMED if timed else MatchConfig.MODE_ARENA_FFA)
 	cfg.seed = (seed * 2654435761) & 0x7FFFFFFFFFFF
 	cfg.player_count = players
 	cfg.ghost_count = rng.range_n(9)
@@ -86,8 +90,8 @@ static func make_case(seed: int) -> Dictionary:
 
 
 ## Runs one seed. Returns {"seed", "ok", "violation", "ticks", "events", ...}.
-static func run_seed(seed: int) -> Dictionary:
-	var c := make_case(seed)
+static func run_seed(seed: int, timed: bool = false) -> Dictionary:
+	var c := make_case(seed, timed)
 	var cfg: MatchConfig = c["cfg"]
 	var rng: DetRng = c["rng"]
 	var lvl := TestMazes.by_ref(c["level_ref"])
@@ -180,6 +184,10 @@ static func run_seed(seed: int) -> Dictionary:
 		var v := _check_tick(sim, before, items_before, cleared, died, ghost_eaten, rival_victims, sums, last_scores)
 		if v != "":
 			return _fail(seed, v, sim.state.tick)
+		if cfg.mode == MatchConfig.MODE_ARENA_TIMED:
+			v = _check_items_collected(sim, before, ev)
+			if v != "":
+				return _fail(seed, v, sim.state.tick)
 		for g in sim.state.ghosts:
 			eaten_for[g.id] = eaten_for[g.id] + 1 if g.mode == GhostState.MODE_EATEN else 0
 			leaving_for[g.id] = leaving_for[g.id] + 1 if g.mode == GhostState.MODE_LEAVING else 0
@@ -189,7 +197,7 @@ static func run_seed(seed: int) -> Dictionary:
 				return _fail(seed, "I7 ghost %d cannot leave the house" % g.id, sim.state.tick)
 		for p in sim.state.pacs:
 			dead_for[p.id] = dead_for[p.id] + 1 if not p.alive and not respawned.has(p.id) else 0
-			if cfg.mode == MatchConfig.MODE_ARENA_FFA and dead_for[p.id] > cfg.ruleset.pac_respawn_ticks + 1:
+			if cfg.mode != MatchConfig.MODE_CLASSIC and dead_for[p.id] > cfg.ruleset.pac_respawn_ticks + 1:
 				return _fail(seed, "I7 pac %d never respawned" % p.id, sim.state.tick)
 		if sim.state.tick % 50 == 0:
 			var bytes := sim.state.serialize()
@@ -205,6 +213,23 @@ static func run_seed(seed: int) -> Dictionary:
 	return {"seed": seed, "ok": true, "violation": "", "ticks": sim.state.tick, "events": events_total,
 		"levels_cleared": levels_cleared, "mode": cfg.mode, "players": n, "ghosts": cfg.ghost_count,
 		"level": c["level_ref"], "tuned": c["tuned"], "ended": sim.state.ended}
+
+
+## I11 (mode 2): items_collected rises by exactly the pellets and power orbs
+## each pac picked up this tick (not the fruit, ghosts or rivals).
+static func _check_items_collected(sim: Simulation, before: SimState, ev: Array[SimEvent]) -> String:
+	var got := sim.state.items_collected
+	if got.size() != sim.state.pacs.size():
+		return "I11 items_collected size %d" % got.size()
+	var picked := PackedInt32Array()
+	picked.resize(got.size())
+	for e in ev:
+		if e.type == SimEvent.Type.PELLET_EATEN or e.type == SimEvent.Type.POWER_EATEN:
+			picked[e.a] += 1
+	for i in got.size():
+		if got[i] - before.items_collected[i] != picked[i]:
+			return "I11 pac %d items_collected %d -> %d, picked %d" % [i, before.items_collected[i], got[i], picked[i]]
+	return ""
 
 
 static func _fail(seed: int, msg: String, tick: int) -> Dictionary:
@@ -262,7 +287,14 @@ static func _check_tick(sim: Simulation, before: SimState, items_before: int, cl
 		if v != "":
 			return v
 	# I9
-	if st.ended:
+	if sim.config.mode == MatchConfig.MODE_ARENA_TIMED:
+		# I9 mode 2: ends exactly when match_ticks steps have run, never earlier
+		# (an empty maze does not end it)
+		if st.ended != (st.tick >= r.match_ticks):
+			return "I9 timed: ended=%s at tick %d (match_ticks %d)" % [st.ended, st.tick, r.match_ticks]
+		if st.ended and (st.tick != r.match_ticks or st.end_reason != GameMode.END_TIME):
+			return "I9 timed: ended at %d reason %d" % [st.tick, st.end_reason]
+	elif st.ended:
 		if sim.config.mode == MatchConfig.MODE_ARENA_FFA:
 			if not (st.items_left == 0 or st.tick >= r.match_ticks):
 				return "I9 FFA ended early"

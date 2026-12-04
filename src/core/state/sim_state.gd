@@ -17,6 +17,12 @@ var phase_ticks: int = 0       ## ticks left in the current phase
 var bonus_ticks: int = 0       ## > 0 while a bonus item is on the board
 var bonus_spawned: int = 0     ## bonus items spawned this level
 var end_reason: int = 0
+## Pellets + power orbs collected per pac. Filled only by modes that rank by
+## it (Arena large_timed); empty otherwise, and then not serialized at all, so
+## Classic and Small Arena states are byte-identical to sim version 2.
+var items_collected := PackedInt32Array()
+
+const TRAILER_ITEMS_COLLECTED := 1
 
 
 func serialize() -> PackedByteArray:
@@ -41,6 +47,11 @@ func serialize() -> PackedByteArray:
 	buf.put_u8(ghosts.size())
 	for g in ghosts:
 		g.write_to(buf)
+	if not items_collected.is_empty():
+		buf.put_u8(TRAILER_ITEMS_COLLECTED)
+		buf.put_u8(items_collected.size())
+		for v in items_collected:
+			buf.put_u16(v)
 	return buf.data_array
 
 
@@ -70,6 +81,11 @@ static func deserialize(bytes: PackedByteArray) -> SimState:
 		var g := GhostState.new()
 		g.read_from(buf)
 		s.ghosts.append(g)
+	if buf.get_available_bytes() > 0 and buf.get_u8() == TRAILER_ITEMS_COLLECTED:
+		var count := buf.get_u8()
+		s.items_collected.resize(count)
+		for i in count:
+			s.items_collected[i] = buf.get_u16()
 	return s
 
 

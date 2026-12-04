@@ -35,6 +35,12 @@ func check_end(_sim: Simulation) -> int:
 	return END_NONE
 
 
+## Called once for each pellet or power orb a pac picks up (not the bonus
+## fruit), after the simulation's own bookkeeping. Default: nothing.
+func on_item_collected(_sim: Simulation, _pac: PacState, _item: int) -> void:
+	pass
+
+
 ## Slots ordered best first (score, then slot).
 func placements(sim: Simulation) -> Array[int]:
 	var order: Array[int] = []
@@ -45,3 +51,14 @@ func placements(sim: Simulation) -> Array[int]:
 		var py := sim.state.pacs[y]
 		return px.score > py.score or (px.score == py.score and x < y))
 	return order
+
+
+## Rank per slot (1 = best). Default: the position in placements(), so no
+## ranks are shared; modes with tie rules override it.
+func ranks(sim: Simulation) -> Array[int]:
+	var out: Array[int] = []
+	out.resize(sim.state.pacs.size())
+	var order := placements(sim)
+	for i in order.size():
+		out[order[i]] = i + 1
+	return out

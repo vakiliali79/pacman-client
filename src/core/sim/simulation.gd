@@ -23,6 +23,11 @@ var config: MatchConfig
 var level: LevelData
 var state: SimState
 var mode: GameMode
+## "" when the config is valid, else a SimVersion.ERR_* code. An invalid
+## config (unsupported version, unknown mode, or a mode that does not exist
+## in its version) gives an inert simulation: it is created ended and never
+## steps. Callers that read external data check SimVersion.check() first.
+var config_error: String = ""
 ## Callable(level_index: int) -> LevelData. Default: the first level forever.
 var level_source: Callable
 var _events: Array[SimEvent] = []
@@ -42,8 +47,13 @@ func _init(cfg: MatchConfig, lvl: LevelData, source: Callable = Callable()) -> v
 	config = cfg
 	level = lvl
 	level_source = source if source.is_valid() else func(_i: int) -> LevelData: return lvl
-	mode = Modes.create(cfg.mode)
 	state = SimState.new()
+	config_error = SimVersion.check(cfg.sim_version, cfg.mode)
+	if config_error != "":
+		push_warning("Simulation: invalid config (%s): sim_version %d, mode %d" % [config_error, cfg.sim_version, cfg.mode])
+		state.ended = true
+		return
+	mode = Modes.create(cfg.mode)
 	state.rng.reseed(cfg.seed)
 	assert(cfg.player_count <= lvl.pac_spawns.size(), "not enough spawns")
 	for i in cfg.player_count:
@@ -383,6 +393,7 @@ func _pickup(p: PacState, t: int) -> void:
 					g.mode_ticks = r.fright_ticks
 					g.force_reverse = true
 			_events.append(SimEvent.new(SimEvent.Type.POWER_EATEN, p.id, t, r.score_power))
+		mode.on_item_collected(self, p, item)
 	if state.bonus_ticks > 0 and t == level.bonus_tile:
 		var pts := r.score_bonus_per_tier * _bonus_tier()
 		state.bonus_ticks = 0

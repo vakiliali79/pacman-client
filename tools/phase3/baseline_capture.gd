@@ -140,7 +140,7 @@ static func _hash_run(sim: Simulation, step: Callable, max_ticks: int) -> Dictio
 			"placements": Array(sim.mode.placements(sim))}
 
 
-func _reference_runs() -> Dictionary:
+static func _reference_runs() -> Dictionary:
 	var res := {}
 	for spec in REFERENCE_RUNS:
 		var mc := MatchConfig.new()
@@ -171,7 +171,7 @@ func _reference_runs() -> Dictionary:
 	return res
 
 
-func _bot_matches() -> Dictionary:
+static func _bot_matches() -> Dictionary:
 	var res := {}
 	for d in ALL:
 		var setup := GameSetup.arena(d, 7)

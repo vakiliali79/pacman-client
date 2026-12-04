@@ -42,6 +42,8 @@ static func verify(ticket: String, secret: PackedByteArray, expected_server_id: 
 	if t.match_id == "" or t.exp < now_unix or (expected_server_id != "" and t.server_id != expected_server_id):
 		return null
 	t.config = MatchConfig.from_bytes(Marshalls.base64_to_raw(t.config_b64))
-	if t.slot < 0 or t.slot >= t.config.player_count or t.config.sim_version != SimVersion.SIM_VERSION:
+	# any supported version whose modes include the ticket's mode (sim v2
+	# tickets from the current backend stay valid; v2 + mode 2 is rejected)
+	if t.slot < 0 or t.slot >= t.config.player_count or SimVersion.check(t.config.sim_version, t.config.mode) != "":
 		return null
 	return t

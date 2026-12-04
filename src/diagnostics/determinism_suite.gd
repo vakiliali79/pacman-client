@@ -4,6 +4,8 @@ extends RefCounted
 ## platform (Android ARM64, Linux x86_64/ARM64). Included in debug builds so
 ## the same suite can run on a phone (see scenes/determinism_check.tscn).
 
+## Sim version 2 scenarios (golden/sim_v2.json). Never changed: they also
+## run stamped as version 3 and must give the same results (design §4.4).
 ## [name, mode, seed, players, ghosts, ticks, controller kind]
 const SCENARIOS: Array = [
 	["classic_scripted", MatchConfig.MODE_CLASSIC, 1, 1, 4, 5400, "scripted"],
@@ -13,23 +15,50 @@ const SCENARIOS: Array = [
 	["ffa4_mixed", MatchConfig.MODE_ARENA_FFA, -987654321, 4, 4, 5400, "mixed"],
 ]
 
+## Sim version 3 scenarios (golden/sim_v3.json): mode 2 only, independent of
+## the version 2 file. The tick budget is above 5 400, so each run stops where
+## the mode ends it (exactly 5 400 ticks). The Large Arena map does not exist
+## yet (step 3.2); these run on test:arena_8p, and 3.2 adds map scenarios.
+## [name, mode, seed, players, ghosts, ticks, controller kind, level ref]
+const SCENARIOS_V3: Array = [
+	["timed2_scripted", MatchConfig.MODE_ARENA_TIMED, 0x7111E002, 2, 4, 6000, "scripted", TestMazes.REF_ARENA_8P],
+	["timed8_scripted", MatchConfig.MODE_ARENA_TIMED, 0x7111E008, 8, 4, 6000, "scripted", TestMazes.REF_ARENA_8P],
+	["timed8_bots", MatchConfig.MODE_ARENA_TIMED, 3240008, 8, 4, 6000, "bot", TestMazes.REF_ARENA_8P],
+	["timed4_mixed", MatchConfig.MODE_ARENA_TIMED, -3240004, 4, 4, 6000, "mixed", TestMazes.REF_ARENA_8P],
+	["timed2_bots_emptied", MatchConfig.MODE_ARENA_TIMED, 3240102, 2, 2, 6000, "bot", TestMazes.REF_OPEN_ARENA],
+]
 
-static func run_all() -> Dictionary:
+
+## The version 2 scenarios, stamped with `version` (2 or 3).
+static func run_all(version: int = 2) -> Dictionary:
 	var out := {}
 	for sc in SCENARIOS:
-		out[sc[0]] = run_scenario(sc)
+		out[sc[0]] = run_scenario(sc, version)
 	return out
 
 
-static func run_scenario(sc: Array) -> Dictionary:
+## The version 3 (mode 2) scenarios.
+static func run_all_v3() -> Dictionary:
+	var out := {}
+	for sc in SCENARIOS_V3:
+		out[sc[0]] = run_scenario(sc, 3)
+	return out
+
+
+static func _level_ref(sc: Array) -> String:
+	return sc[7] if sc.size() > 7 else TestMazes.REF_ARENA_8P
+
+
+static func run_scenario(sc: Array, version: int = 2) -> Dictionary:
 	var cfg := MatchConfig.new()
+	cfg.sim_version = version
 	cfg.mode = sc[1]
 	cfg.seed = sc[2]
 	cfg.player_count = sc[3]
 	cfg.ghost_count = sc[4]
 	var ticks: int = sc[5]
 	var kind: String = sc[6]
-	var sim := Simulation.new(cfg, TestMazes.arena_8p())
+	var sim := Simulation.new(cfg, TestMazes.by_ref(_level_ref(sc)))
 	var ctrls: Array[Controller] = []
 	for i in cfg.player_count:
 		if kind == "bot" or (kind == "mixed" and i % 2 == 1):
@@ -41,7 +70,7 @@ static func run_scenario(sc: Array) -> Dictionary:
 	var checkpoints := {}
 	var events := 0
 	var replay := Replay.new()
-	replay.begin(sim, TestMazes.REF_ARENA_8P)
+	replay.begin(sim, _level_ref(sc))
 	for t in ticks:
 		var f := InputFrame.new(cfg.player_count)
 		for i in ctrls.size():
@@ -58,7 +87,7 @@ static func run_scenario(sc: Array) -> Dictionary:
 	var scores: Array = []
 	for p in sim.state.pacs:
 		scores.append(p.score)
-	return {
+	var out := {
 		"level": sim.level.checksum(),
 		"ticks_run": sim.state.tick,
 		"tick_chain": chain.finish().hex_encode().substr(0, 16),
@@ -69,18 +98,27 @@ static func run_scenario(sc: Array) -> Dictionary:
 		"inputs": replay.inputs.size(),
 		"replay_bytes": replay.to_bytes().size(),
 	}
+	if cfg.mode == MatchConfig.MODE_ARENA_TIMED:
+		out["ended"] = sim.state.ended
+		out["end_reason"] = sim.state.end_reason
+		out["items_left"] = sim.state.items_left
+		out["items_collected"] = Array(sim.state.items_collected)
+		out["ranks"] = Array(sim.mode.ranks(sim))
+	return out
 
 
-## Records a scenario as a v1 replay (bytes), driven by its controllers.
-static func record_replay(sc: Array) -> PackedByteArray:
+## Records a scenario as a replay stamped with `version` (default: the
+## current SIM_VERSION, as every new recording is).
+static func record_replay(sc: Array, version: int = SimVersion.SIM_VERSION) -> PackedByteArray:
 	var cfg := MatchConfig.new()
+	cfg.sim_version = version
 	cfg.mode = sc[1]; cfg.seed = sc[2]; cfg.player_count = sc[3]; cfg.ghost_count = sc[4]
-	var live := Simulation.new(cfg, TestMazes.arena_8p())
+	var live := Simulation.new(cfg, TestMazes.by_ref(_level_ref(sc)))
 	var ctrls: Array[Controller] = []
 	for i in cfg.player_count:
 		ctrls.append(SimpleBot.new() if i % 2 == 1 else ScriptedController.new(cfg.seed + i))
 	var replay := Replay.new()
-	replay.begin(live, TestMazes.REF_ARENA_8P)
+	replay.begin(live, _level_ref(sc))
 	for t in sc[5]:
 		var f := InputFrame.new(cfg.player_count)
 		for i in ctrls.size():
@@ -96,5 +134,5 @@ static func record_replay(sc: Array) -> PackedByteArray:
 
 ## Re-simulates a scenario purely from its recorded replay (no controllers),
 ## proving that a replay reproduces the run (basis for replay verification).
-static func verify_replay_roundtrip(sc: Array) -> bool:
-	return ReplayVerifier.new().verify(record_replay(sc))["ok"]
+static func verify_replay_roundtrip(sc: Array, version: int = SimVersion.SIM_VERSION) -> bool:
+	return ReplayVerifier.new().verify(record_replay(sc, version))["ok"]

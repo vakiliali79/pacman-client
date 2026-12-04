@@ -4,7 +4,8 @@ extends RefCounted
 ## for leaderboard submissions later (Phase 8).
 ##
 ## Result: {"ok": bool, "error": String, "tick": int, "scores": PackedInt32Array}
-## Errors: any Replay.parse error, sim_version_mismatch, bad_config,
+## Errors: any Replay.parse error, sim_version_mismatch (version not in
+## SimVersion.SUPPORTED), unknown_mode, mode_not_in_version, bad_config,
 ## bad_ruleset, ruleset_not_allowed, unknown_level, level_mismatch,
 ## bad_inputs, bad_checkpoints, ended_early, checkpoint_mismatch,
 ## final_hash_mismatch, end_mismatch, score_mismatch.
@@ -29,13 +30,16 @@ func verify(bytes: PackedByteArray) -> Dictionary:
 
 
 func verify_replay(r: Replay) -> Dictionary:
-	if r.sim_version != SimVersion.SIM_VERSION:
-		return _fail("sim_version_mismatch")
+	if not r.sim_version in SimVersion.SUPPORTED:
+		return _fail(SimVersion.ERR_VERSION)
 	if r.config_bytes.size() != 13:
 		return _fail("bad_config")
 	var cfg := MatchConfig.from_bytes(r.config_bytes)
 	if cfg.sim_version != r.sim_version or cfg.player_count < 1 or cfg.player_count > 8 or cfg.ghost_count > 8:
 		return _fail("bad_config")
+	var version_error := SimVersion.check(cfg.sim_version, cfg.mode)
+	if version_error != "":
+		return _fail(version_error)
 	var rules := Ruleset.from_bytes(r.ruleset_bytes)
 	if rules == null:
 		return _fail("bad_ruleset")

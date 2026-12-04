@@ -43,27 +43,31 @@ func run_stage(i: int) -> String:
 		return "Device: %s, %s %s, %s" % [OS.get_model_name(), OS.get_name(), OS.get_version(), Engine.get_architecture_name()]
 	if st == "determinism":
 		var t := Time.get_ticks_msec()
-		var actual := DeterminismSuite.run_all()
 		var mismatches: Array = []
-		var text := FileAccess.get_file_as_string(GOLDEN % SimVersion.SIM_VERSION)
-		var golden = JSON.parse_string(text) if text != "" else null
-		if golden == null:
-			mismatches.append("golden file missing from the build")
-		else:
+		var hashes := {}
+		# version 2 scenarios (stamped 2 and 3) against sim_v2.json, the
+		# version 3 (mode 2) scenarios against sim_v3.json
+		for run in [["v2", 2, DeterminismSuite.run_all(2)], ["v2@3", 2, DeterminismSuite.run_all(3)], ["v3", 3, DeterminismSuite.run_all_v3()]]:
+			var actual: Dictionary = run[2]
+			var text := FileAccess.get_file_as_string(GOLDEN % run[1])
+			var golden = JSON.parse_string(text) if text != "" else null
+			if golden == null:
+				mismatches.append("golden file sim_v%d missing from the build" % run[1])
+				continue
 			for name: String in golden["scenarios"]:
 				for key in ["level", "ticks_run", "tick_chain", "final", "checkpoints", "scores"]:
-					if _norm(actual[name][key]) != _norm(golden["scenarios"][name][key]):
-						mismatches.append("%s.%s" % [name, key])
-		var hashes := {}
-		for name: String in actual:
-			hashes[name] = {"tick_chain": actual[name]["tick_chain"], "final": actual[name]["final"]}
+					if not actual.has(name) or _norm(actual[name][key]) != _norm(golden["scenarios"][name][key]):
+						mismatches.append("%s %s.%s" % [run[0], name, key])
+			if run[0] != "v2@3":
+				for name: String in actual:
+					hashes[name] = {"tick_chain": actual[name]["tick_chain"], "final": actual[name]["final"]}
 		result["determinism"] = {"pass": mismatches.is_empty(), "mismatches": mismatches,
 			"hashes": hashes, "ms": Time.get_ticks_msec() - t}
 		return "Determinism: %s (%d ms)" % ["PASS" if mismatches.is_empty() else "FAIL " + str(mismatches), Time.get_ticks_msec() - t]
 	if st == "replay":
 		var t := Time.get_ticks_msec()
 		var bad: Array = []
-		for sc in DeterminismSuite.SCENARIOS:
+		for sc in DeterminismSuite.SCENARIOS + DeterminismSuite.SCENARIOS_V3:
 			if not DeterminismSuite.verify_replay_roundtrip(sc):
 				bad.append(sc[0])
 		result["replay"] = {"pass": bad.is_empty(), "failed": bad, "ms": Time.get_ticks_msec() - t}

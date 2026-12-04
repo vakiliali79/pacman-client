@@ -93,3 +93,124 @@ godot --headless -s tests/run_tests.gd
 GODOT=godot python3 tools/fuzz/run_parallel.py --seeds 1000 --jobs 4 --out /tmp/fuzz
 godot --headless -s tools/ui/ui_flow.gd
 ```
+
+## 3.1 Timed mode and simulation version 3
+
+Authorized after the 3.0 approval. Scope: new game mode 2 (`MODE_ARENA_TIMED`,
+the `large_timed` rules), `SIM_VERSION = 3` with version 2 still accepted,
+explicit rejection of unknown modes and invalid version/mode pairs, ranking
+by score then collected items (exact ties share a rank), independent v3
+golden scenarios. Not in scope and not started: the Large Arena map, camera
+follow, minimap, UI/HUD, item respawn, GhostBrain/bot changes (3.2 and later).
+
+### What changed
+- **Version rules** (`src/core/version.gd`): `SIM_VERSION = 3`, `SUPPORTED = [2, 3]`.
+  `SimVersion.check(version, mode)` gives `""`, `sim_version_mismatch`
+  (version not 2 or 3), `unknown_mode` (mode not 0/1/2) or
+  `mode_not_in_version` (mode 2 with version 2). Version 2 allows modes 0
+  and 1, version 3 allows 0, 1 and 2.
+- **Applied everywhere a config enters**: `Simulation` (an invalid config
+  gives an inert simulation with `config_error` set; it never steps),
+  `ReplayVerifier` (header and config), `MatchTicket` (server tickets).
+  `Modes.create` no longer falls back for an unknown id (returns `null`).
+- **Mode 2** (`Modes.ArenaTimedMode`): ends only with `END_TIME` after exactly
+  `match_ticks` ticks (5 400 = 180 s at 30 TPS with the default ruleset); an
+  empty maze does not end it and nothing is respawned. Per-pac collected
+  item counter (pellets + power pellets) via a new `GameMode.on_item_collected`
+  hook. `placements` = score desc, items desc, slot; `ranks` = competition
+  ranking, equal (score, items) share the rank.
+- **State**: `SimState.items_collected`, serialized as a trailer only when
+  non-empty (only mode 2), so mode 0/1 states serialize byte-for-byte as
+  before.
+- **Tests/tools**: v3 golden suite and file, fuzz `--timed` with two new
+  invariants (I9 timed end rule, I11 counter = item events), device test
+  runner covers v2, v2-stamped-3 and v3.
+
+### Changed files
+- Modified (16): `src/core/version.gd`, `src/core/rules/match_config.gd`,
+  `src/core/sim/game_mode.gd`, `src/core/sim/modes.gd`,
+  `src/core/state/sim_state.gd`, `src/core/sim/simulation.gd`,
+  `src/core/io/replay_verifier.gd`, `src/net/match_ticket.gd`,
+  `src/diagnostics/determinism_suite.gd`, `src/diagnostics/device_test_runner.gd`,
+  `src/diagnostics/invariant_fuzz.gd`, `tools/determinism/run_suite.gd`,
+  `tools/fuzz/run_fuzz.gd`, `tools/fuzz/run_parallel.py`,
+  `tools/phase3/baseline_capture.gd` (two functions made `static` so tests
+  can call them; output unchanged), `tests/determinism/golden_test.gd`.
+- Added: `tests/determinism/golden/sim_v3.json`,
+  `tests/integration/arena_timed_test.gd`, `tests/integration/version_compat_test.gd`
+  (+ Godot `.uid` files), `results/phase3/fuzz_1000_seeds_3_1_default.json`,
+  `results/phase3/fuzz_1000_seeds_3_1_timed.json`.
+- Not modified: `tests/determinism/golden/sim_v2.json`, the 3.0 baseline files,
+  the replay fixtures, GhostBrain, bots, levels, UI, backend.
+
+### Results (x86_64, Godot 4.7.2 headless)
+| Check | Result |
+|---|---|
+| Test suite (`tests/run_tests.gd`) | **114 passed, 0 failed** (98 existing + 16 new) |
+| v2 golden, configs stamped 2 | identical to `sim_v2.json` (all fields) |
+| v2 golden scenarios stamped 3 | identical states, hashes, chains, events, inputs (see limitation 5) |
+| `sim_v2.json` regenerated | byte-identical to the committed file; file unmodified |
+| v3 golden (`sim_v3.json`) | regenerated twice: byte-identical |
+| ARM64 (qemu user-mode) | v2 and v3 golden suites equal the committed files |
+| 0.2.2 replay fixtures | SHA-256 unchanged; both verify (all-difficulty and default verifier) |
+| Classic / Small Arena vs 3.0 baseline | 3 reference runs + 3 bot matches: every tick-chain, checkpoint, final hash, score, event count, placement identical |
+| 3.0 capture tool re-run | `golden`, `levels`, `reference_runs`, `small_arena_bot_matches` identical; differs only in `code` string and fixture re-recording (limitation 4) |
+| Fuzz, 1 000 seeds, default | identical to `fuzz_1000_seeds.json` except `sim_version` and wall time: 550 800 ticks, 65 446 events, 0 failures |
+| Fuzz, 1 000 seeds, `--timed` | 0 failures; 552 699 ticks, 65 525 events, 666 timed seeds |
+| Fuzz, 1 000 seeds, `--timed`, ARM64 (qemu) | identical to the x86 run except `arch` and wall time |
+| UI flow (`tools/ui/ui_flow.gd`) | PASS, 30 checks, 0 failed |
+
+New tests:
+- `arena_timed_test.gd`: exact 5 400-step termination on every difficulty
+  (one `MATCH_ENDED`, at step 5 400; a 300-tick ruleset ends at 300);
+  emptied maze keeps running to 5 400 (the same inputs in FFA end early
+  with `END_ITEMS`); ranking order and shared ranks ([2,2,1,4], [1,1,1,1],
+  [1,1,3,3], deaths ignored); counter = pellet+power events every tick and
+  survives serialize/restore; difficulty presets; v3 replay round trip and
+  five tamper cases; 40-seed determinism (twice + mid-run restore).
+- `version_compat_test.gd`: version/mode table; unknown mode never runs;
+  verifier and ticket rules; a 0.2.2 reader rejects every mode 2 artifact;
+  stored v2 fixtures verify; Classic/Small Arena equal the 3.0 baseline.
+
+### v3 golden scenarios (`sim_v3.json`)
+All end at tick 5 400 with `END_TIME`.
+
+| Scenario | Map | Items left | Ranks | Final hash (prefix) | Tick chain |
+|---|---|---|---|---|---|
+| timed2_scripted | test:arena_8p | 58 | 2,1 | b933fa526fff95eb | 62260be954dd0b46 |
+| timed8_scripted | test:arena_8p | 5 | 3,7,5,8,6,1,4,2 | e6e50b5cad41863d | 445c652e846a2fa6 |
+| timed8_bots | test:arena_8p | 5 | 3,7,8,2,4,1,5,6 | 57b96bdc02493f46 | 592c34be1654f441 |
+| timed4_mixed | test:arena_8p | 5 | 4,1,2,3 | fc1e477b15c967c1 | 764a8452f4e03ddf |
+| timed2_bots_emptied | test:open_arena | 0 | 1,2 | ba29d7160d47744c | a2746b95f2c112e9 |
+
+### Limitations
+1. **v3 golden map.** Design §4.4 puts the v3 goldens on `arena:large_v1`;
+   that map is 3.2 work, so 3.1's scenarios run on the existing test mazes.
+   3.2 would add map scenarios to `sim_v3.json` additively (existing v3
+   entries unchanged). Flagged for review.
+2. **Server build vs backend.** `server_main.gd` heartbeats now report
+   sim_version 3 while the backend's `CurrentSimVersion` stays 2 until 3.6,
+   so the current backend would not allocate a server from this build.
+   Nothing deployed; backend e2e not run.
+3. **32-bit ARM** not tested (no armhf Godot binary); device run planned in 3.7.
+   ARM64 checked under qemu user-mode emulation, not on hardware.
+4. **3.0 capture tool** run on this build reports `BASELINE FAIL` because new
+   recordings are stamped version 3, so a re-recorded fixture is no longer
+   byte-identical to the stored v2 file (the stored fixtures themselves
+   are unchanged and still verify). Expected;
+   the test compares the deterministic sections instead.
+5. **`replay_bytes`** is excluded only from the "v2 scenarios stamped 3"
+   comparison: the zstd-compressed replay size depends on the version value
+   (e.g. 386 vs 384 bytes). Every state hash, chain, event and input matches,
+   and the plain v2 comparison still checks all fields.
+6. CI blocked (billing); all results above are local runs.
+
+### Reproduce
+```
+godot --headless -s tests/run_tests.gd
+godot --headless -s tools/determinism/run_suite.gd -- /tmp/v2.json          # == golden/sim_v2.json
+godot --headless -s tools/determinism/run_suite.gd -- /tmp/v3.json --v3     # == golden/sim_v3.json
+GODOT=godot python3 tools/fuzz/run_parallel.py --seeds 1000 --jobs 4 --out /tmp/f
+GODOT=godot python3 tools/fuzz/run_parallel.py --seeds 1000 --jobs 4 --timed --out /tmp/ft
+godot --headless -s tools/ui/ui_flow.gd
+```

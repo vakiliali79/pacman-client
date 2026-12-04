@@ -4,6 +4,7 @@ extends RefCounted
 
 const MODE_CLASSIC := 0
 const MODE_ARENA_FFA := 1
+const MODE_ARENA_TIMED := 2   ## Large Arena "large_timed" (sim version 3+)
 
 ## Setting the mode resets `ruleset` to that mode's defaults, so set the mode
 ## first and adjust the ruleset afterwards.

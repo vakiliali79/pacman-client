@@ -1,0 +1,210 @@
+{
+  "arch": "x86_64",
+  "engine": "4.7.2-stable (official)",
+  "os": "Linux",
+  "scenarios": {
+    "timed2_bots_emptied": {
+      "checkpoints": {
+        "1800": "f9494aef3e972034",
+        "2700": "867ffa12c5756aff",
+        "3600": "1dd561d585f0beeb",
+        "4500": "0a7f15e82c601af0",
+        "5400": "ba29d7160d47744c",
+        "900": "bb60e788c8ec21bf"
+      },
+      "end_reason": 1,
+      "ended": true,
+      "events": 207,
+      "final": "ba29d7160d47744c",
+      "inputs": 3849,
+      "items_collected": [
+        35,
+        31
+      ],
+      "items_left": 0,
+      "level": "a231e9f717de95e3",
+      "ranks": [
+        1,
+        2
+      ],
+      "replay_bytes": 7388,
+      "scores": [
+        1507,
+        550
+      ],
+      "tick_chain": "a2746b95f2c112e9",
+      "ticks_run": 5400
+    },
+    "timed2_scripted": {
+      "checkpoints": {
+        "1800": "f1cd8da8a4785cb2",
+        "2700": "dfc998cc7fcacbcf",
+        "3600": "22184e8deb0450e2",
+        "4500": "a7d6aea8e46f45ea",
+        "5400": "b933fa526fff95eb",
+        "900": "01781c2373e70020"
+      },
+      "end_reason": 1,
+      "ended": true,
+      "events": 253,
+      "final": "b933fa526fff95eb",
+      "inputs": 727,
+      "items_collected": [
+        55,
+        63
+      ],
+      "items_left": 58,
+      "level": "b2226b8df8d8e9ba",
+      "ranks": [
+        2,
+        1
+      ],
+      "replay_bytes": 2279,
+      "scores": [
+        590,
+        910
+      ],
+      "tick_chain": "62260be954dd0b46",
+      "ticks_run": 5400
+    },
+    "timed4_mixed": {
+      "checkpoints": {
+        "1800": "fd01ecdad160db7a",
+        "2700": "da807acd0486b0f9",
+        "3600": "a8f6a3aabedc852d",
+        "4500": "72dd4a874e9082d9",
+        "5400": "fc1e477b15c967c1",
+        "900": "33204e9845ed3641"
+      },
+      "end_reason": 1,
+      "ended": true,
+      "events": 376,
+      "final": "fc1e477b15c967c1",
+      "inputs": 4675,
+      "items_collected": [
+        21,
+        76,
+        15,
+        59
+      ],
+      "items_left": 5,
+      "level": "b2226b8df8d8e9ba",
+      "ranks": [
+        4,
+        1,
+        2,
+        3
+      ],
+      "replay_bytes": 9997,
+      "scores": [
+        210,
+        900,
+        709,
+        670
+      ],
+      "tick_chain": "764a8452f4e03ddf",
+      "ticks_run": 5400
+    },
+    "timed8_bots": {
+      "checkpoints": {
+        "1800": "efb7d5e87c77ac0d",
+        "2700": "0c081ccc1ec37996",
+        "3600": "eae8e7f608155b6c",
+        "4500": "5eb36816852e3d6c",
+        "5400": "57b96bdc02493f46",
+        "900": "5173c374cfb9d780"
+      },
+      "end_reason": 1,
+      "ended": true,
+      "events": 571,
+      "final": "57b96bdc02493f46",
+      "inputs": 14086,
+      "items_collected": [
+        26,
+        21,
+        3,
+        29,
+        24,
+        12,
+        34,
+        22
+      ],
+      "items_left": 5,
+      "level": "b2226b8df8d8e9ba",
+      "ranks": [
+        3,
+        7,
+        8,
+        2,
+        4,
+        1,
+        5,
+        6
+      ],
+      "replay_bytes": 26812,
+      "scores": [
+        1020,
+        210,
+        30,
+        1032,
+        480,
+        1681,
+        340,
+        220
+      ],
+      "tick_chain": "592c34be1654f441",
+      "ticks_run": 5400
+    },
+    "timed8_scripted": {
+      "checkpoints": {
+        "1800": "297ef816fb0cd3e9",
+        "2700": "1872d0e1bc79d9a4",
+        "3600": "313a49c3cbad89c9",
+        "4500": "cf4a4c6894ac12ee",
+        "5400": "e6e50b5cad41863d",
+        "900": "e25306b3c49a7206"
+      },
+      "end_reason": 1,
+      "ended": true,
+      "events": 568,
+      "final": "e6e50b5cad41863d",
+      "inputs": 2923,
+      "items_collected": [
+        25,
+        10,
+        17,
+        2,
+        14,
+        27,
+        49,
+        27
+      ],
+      "items_left": 5,
+      "level": "b2226b8df8d8e9ba",
+      "ranks": [
+        3,
+        7,
+        5,
+        8,
+        6,
+        1,
+        4,
+        2
+      ],
+      "replay_bytes": 8325,
+      "scores": [
+        798,
+        100,
+        210,
+        20,
+        140,
+        1016,
+        590,
+        811
+      ],
+      "tick_chain": "445c652e846a2fa6",
+      "ticks_run": 5400
+    }
+  },
+  "sim_version": 3
+}
