@@ -47,7 +47,7 @@ Simulation plus bots averages under 1 ms per tick on this host. Before the 4.8 s
 
 - Full suite: **193 / 193** on the final code. UI flows: 69 / 69 and 126 / 126 checks. Backend: `go vet` and `go test` pass.
 - `golden/sim_v4.json` is **frozen with 0.4.0**. The 4.8 speedups changed no hash: the v4 golden still matches. UtilityBot moves are also unchanged: the final hashes of 4 mixed 8-bot matches are identical before and after.
-- Device test runner: now checks the v4 golden and the v4 replay round trips. x86_64 from source: PASS. ARM64 (exported pack, Linux template, qemu-user): see below.
+- Device test runner: now checks the v4 golden and the v4 replay round trips. x86_64 from source: PASS. ARM64 (exported 0.4.0 pack, Linux template, qemu-user): **PASS**. Determinism matches the v2, v3 and v4 golden files, all replays verify, and 20 fuzz seeds are clean (`results/phase4/exported_pack_arm64_qemu.json`). Its "budget exceeded" timing comes from the emulated CPU and is not performance data. This is not a run on Android or Bionic.
 - Media: `results/phase4/media_4_8/` (real game scene, Large Arena 1 + 7, Normal UtilityBot opponents; includes a Charged frame showing relative fright).
 
 ## Android build 0.4.0
