@@ -121,6 +121,12 @@ func _levels() -> Dictionary:
 	return res
 
 
+## The 3.0 baseline describes the version 2/3 rules: Classic and the Small
+## Arena as in 0.2.2. Its runs stay at version 3; version 4 Classic is
+## covered by golden_test (identical when stamped v4).
+const BASELINE_VERSION := 3
+
+
 static func _hash_run(sim: Simulation, step: Callable, max_ticks: int) -> Dictionary:
 	var chain := HashingContext.new()
 	chain.start(HashingContext.HASH_SHA256)
@@ -144,6 +150,7 @@ static func _reference_runs() -> Dictionary:
 	var res := {}
 	for spec in REFERENCE_RUNS:
 		var mc := MatchConfig.new()
+		mc.sim_version = BASELINE_VERSION   # v4 changes Arena ghosts by design (Phase 4)
 		mc.mode = spec[1]
 		mc.ruleset = Difficulty.ruleset(mc.mode, spec[3])
 		mc.seed = spec[5]
@@ -175,6 +182,7 @@ static func _bot_matches() -> Dictionary:
 	var res := {}
 	for d in ALL:
 		var setup := GameSetup.arena(d, 7)
+		setup.sim_version = BASELINE_VERSION
 		setup.seed = MATCH_SEED + d
 		setup.autopilot = true
 		var s := GameSession.new(setup)

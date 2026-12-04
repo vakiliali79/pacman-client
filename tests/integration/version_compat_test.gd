@@ -1,6 +1,7 @@
 extends TestCase
 ## Phase 3.1: SIM_VERSION 3 migration and replay compatibility
-## (docs/phase3-design.md §4 and §7.1).
+## (docs/phase3-design.md §4 and §7.1). Phase 4.0: version 4 (ghost tiers in
+## the Arena modes); versions 2 and 3 keep their rules exactly.
 
 const SECRET := "interop-test-secret"
 const BASELINE := "res://results/phase3/baseline_capture.json"
@@ -8,26 +9,27 @@ const FIXTURES := "res://tests/fixtures/replays"
 
 
 func test_version_rules_table() -> void:
-	check_eq(SimVersion.SIM_VERSION, 3, "new matches record version 3")
-	check_eq(SimVersion.SUPPORTED, [2, 3] as Array[int], "versions 2 and 3 supported")
+	check_eq(SimVersion.SIM_VERSION, 4, "new matches record version 4")
+	check_eq(SimVersion.SUPPORTED, [2, 3, 4] as Array[int], "versions 2, 3 and 4 supported")
 	var cases := [
 		# [version, mode, expected]
 		[2, MatchConfig.MODE_CLASSIC, ""], [2, MatchConfig.MODE_ARENA_FFA, ""],
 		[2, MatchConfig.MODE_ARENA_TIMED, SimVersion.ERR_MODE_NOT_IN_VERSION],
 		[3, MatchConfig.MODE_CLASSIC, ""], [3, MatchConfig.MODE_ARENA_FFA, ""], [3, MatchConfig.MODE_ARENA_TIMED, ""],
 		[2, 3, SimVersion.ERR_UNKNOWN_MODE], [3, 3, SimVersion.ERR_UNKNOWN_MODE], [3, 7, SimVersion.ERR_UNKNOWN_MODE], [3, 255, SimVersion.ERR_UNKNOWN_MODE],
-		[1, MatchConfig.MODE_CLASSIC, SimVersion.ERR_VERSION], [4, MatchConfig.MODE_ARENA_TIMED, SimVersion.ERR_VERSION], [0, 1, SimVersion.ERR_VERSION],
+		[4, MatchConfig.MODE_CLASSIC, ""], [4, MatchConfig.MODE_ARENA_FFA, ""], [4, MatchConfig.MODE_ARENA_TIMED, ""], [4, 3, SimVersion.ERR_UNKNOWN_MODE],
+		[1, MatchConfig.MODE_CLASSIC, SimVersion.ERR_VERSION], [5, MatchConfig.MODE_ARENA_TIMED, SimVersion.ERR_VERSION], [0, 1, SimVersion.ERR_VERSION],
 	]
 	for c in cases:
 		check_eq(SimVersion.check(c[0], c[1]), c[2], "v%d mode %d" % [c[0], c[1]])
-	check_eq(MatchConfig.new().sim_version, 3, "a new MatchConfig is version 3")
+	check_eq(MatchConfig.new().sim_version, 4, "a new MatchConfig is version 4")
 
 
 func test_unknown_mode_never_runs_as_another_mode() -> void:
 	check(Modes.create(7) == null, "no fallback for an unknown mode id")
 	check(Modes.create(MatchConfig.MODE_ARENA_TIMED) is Modes.ArenaTimedMode)
 	check(Modes.create(MatchConfig.MODE_ARENA_FFA) is Modes.ArenaFfaMode)
-	for bad in [[3, 7], [2, MatchConfig.MODE_ARENA_TIMED], [4, MatchConfig.MODE_ARENA_FFA]]:
+	for bad in [[3, 7], [2, MatchConfig.MODE_ARENA_TIMED], [5, MatchConfig.MODE_ARENA_FFA]]:
 		var cfg := MatchConfig.new()
 		cfg.mode = bad[1]
 		cfg.sim_version = bad[0]
@@ -51,13 +53,17 @@ func test_verifier_applies_version_rules() -> void:
 	var v := ReplayVerifier.new()
 	var ffa := DeterminismSuite.record_replay(["ffa", MatchConfig.MODE_ARENA_FFA, 11, 2, 4, 600, "mixed"])
 	var timed := DeterminismSuite.record_replay(["timed", MatchConfig.MODE_ARENA_TIMED, 12, 2, 4, 600, "mixed"])
-	check(v.verify(ffa)["ok"], "v3 Small Arena replay")
-	check(v.verify(timed)["ok"], "v3 mode 2 replay (600 ticks recorded)")
-	check(v.verify(_with(ffa, 2, MatchConfig.MODE_ARENA_FFA))["ok"], "the same Small Arena run as version 2 verifies (identical states)")
+	check(v.verify(ffa)["ok"], "v4 Small Arena replay")
+	check(v.verify(timed)["ok"], "v4 mode 2 replay (600 ticks recorded)")
+	var ffa3 := DeterminismSuite.record_replay(["ffa", MatchConfig.MODE_ARENA_FFA, 11, 2, 4, 600, "mixed"], 3)
+	check(v.verify(ffa3)["ok"], "v3 Small Arena replay")
+	check(v.verify(_with(ffa3, 2, MatchConfig.MODE_ARENA_FFA))["ok"], "the same Small Arena run as version 2 verifies (identical states)")
+	check_eq(v.verify(_with(ffa3, 4, MatchConfig.MODE_ARENA_FFA))["error"], "bad_ruleset", "a v3 (untiered) ruleset in a v4 Arena replay")
+	check_eq(v.verify(_with(ffa, 3, MatchConfig.MODE_ARENA_FFA))["error"], "bad_ruleset", "a v4 (tiered) ruleset in a v3 replay")
 	check_eq(v.verify(_with(timed, 2, MatchConfig.MODE_ARENA_TIMED))["error"], SimVersion.ERR_MODE_NOT_IN_VERSION, "v2 + mode 2")
 	check_eq(v.verify(_with(timed, 3, 7))["error"], SimVersion.ERR_UNKNOWN_MODE, "unknown mode")
 	check_eq(v.verify(_with(ffa, 1, MatchConfig.MODE_ARENA_FFA))["error"], SimVersion.ERR_VERSION, "version 1")
-	check_eq(v.verify(_with(timed, 4, MatchConfig.MODE_ARENA_TIMED))["error"], SimVersion.ERR_VERSION, "version 4")
+	check_eq(v.verify(_with(timed, 5, MatchConfig.MODE_ARENA_TIMED))["error"], SimVersion.ERR_VERSION, "version 5")
 
 
 ## Old builds (0.1.x-0.2.2) accept only sim_version == 2 in replays and
@@ -66,8 +72,8 @@ func test_verifier_applies_version_rules() -> void:
 func test_old_client_cannot_read_mode_2() -> void:
 	var bytes := DeterminismSuite.record_replay(["timed", MatchConfig.MODE_ARENA_TIMED, 13, 2, 4, 300, "mixed"])
 	var r: Replay = Replay.parse(bytes)["replay"]
-	check_eq(r.sim_version, 3, "replay header version")
-	check_eq(MatchConfig.from_bytes(r.config_bytes).sim_version, 3, "config version")
+	check_eq(r.sim_version, SimVersion.SIM_VERSION, "replay header version")
+	check_eq(MatchConfig.from_bytes(r.config_bytes).sim_version, SimVersion.SIM_VERSION, "config version")
 	var old_replay_check := func(rp: Replay) -> String:   # replay_verifier.gd in 0.2.2
 		return "sim_version_mismatch" if rp.sim_version != 2 else ""
 	check_eq(old_replay_check.call(r), "sim_version_mismatch", "a 0.2.2 verifier rejects it")
@@ -95,7 +101,8 @@ func test_ticket_version_rules() -> void:
 	check(_ticket(3, MatchConfig.MODE_ARENA_TIMED) != null, "v3 mode 2 ticket")
 	check(_ticket(2, MatchConfig.MODE_ARENA_TIMED) == null, "v2 + mode 2 rejected")
 	check(_ticket(3, 7) == null, "unknown mode rejected")
-	check(_ticket(4, MatchConfig.MODE_ARENA_FFA) == null, "version 4 rejected")
+	check(_ticket(4, MatchConfig.MODE_ARENA_TIMED) != null, "v4 mode 2 ticket")
+	check(_ticket(5, MatchConfig.MODE_ARENA_FFA) == null, "version 5 rejected")
 	check(_ticket(1, MatchConfig.MODE_ARENA_FFA) == null, "version 1 rejected")
 
 

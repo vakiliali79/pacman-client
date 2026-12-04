@@ -28,6 +28,15 @@ var mode: GameMode
 ## in its version) gives an inert simulation: it is created ended and never
 ## steps. Callers that read external data check SimVersion.check() first.
 var config_error: String = ""
+## Ghost AI tier: -1 = the legacy brain (versions 2/3, and Classic in every
+## version); 0..2 in version 4+ Arena modes (GhostAI), from the ruleset
+## (a format 1 ruleset there plays tier 1, the Normal preset).
+var ghost_tier: int = -1
+## AI profiling (off by default; not part of the state): microseconds spent
+## in ghost decisions since creation, and the number of decisions.
+var profile := false
+var ai_usec := 0
+var ai_calls := 0
 ## Callable(level_index: int) -> LevelData. Default: the first level forever.
 var level_source: Callable
 var _events: Array[SimEvent] = []
@@ -54,6 +63,8 @@ func _init(cfg: MatchConfig, lvl: LevelData, source: Callable = Callable()) -> v
 		state.ended = true
 		return
 	mode = Modes.create(cfg.mode)
+	if Difficulty.tiered(cfg.mode, cfg.sim_version):
+		ghost_tier = cfg.ruleset.ghost_tier if cfg.ruleset.ghost_tier >= 0 else 1
 	state.rng.reseed(cfg.seed)
 	assert(cfg.player_count <= lvl.pac_spawns.size(), "not enough spawns")
 	for i in cfg.player_count:
@@ -340,8 +351,15 @@ func _move_ghost(g: GhostState, _k: int) -> void:
 				return
 			if homing:
 				g.dir = GhostBrain.home_dir(level, g, level.dist_to_house if g.mode == GhostState.MODE_EATEN else level.dist_to_exit)
-			else:
+			elif ghost_tier < 0:
 				g.dir = GhostBrain.choose_dir(self, g)
+			elif profile:
+				var t0 := Time.get_ticks_usec()
+				g.dir = GhostAI.choose_dir(self, g)
+				ai_usec += Time.get_ticks_usec() - t0
+				ai_calls += 1
+			else:
+				g.dir = GhostAI.choose_dir(self, g)
 		var before := left
 		left = Movement.advance(g, level, left, homing)
 		if left == before:

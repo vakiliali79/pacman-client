@@ -41,9 +41,9 @@ func verify_replay(r: Replay) -> Dictionary:
 	if version_error != "":
 		return _fail(version_error)
 	var rules := Ruleset.from_bytes(r.ruleset_bytes)
-	if rules == null:
-		return _fail("bad_ruleset")
-	if require_default_ruleset and not (Difficulty.identify(cfg.mode, rules) in allowed_difficulties):
+	if rules == null or (rules.ghost_tier >= 0) != Difficulty.tiered(cfg.mode, cfg.sim_version):
+		return _fail("bad_ruleset")   # the ghost tier exists exactly in v4+ Arena rulesets
+	if require_default_ruleset and not (Difficulty.identify(cfg.mode, rules, cfg.sim_version) in allowed_difficulties):
 		return _fail("ruleset_not_allowed")
 	cfg.ruleset = rules
 	var lvl: LevelData = level_resolver.call(r.level_ref)

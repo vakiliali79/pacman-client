@@ -11,6 +11,9 @@ var level_ref: String = LevelCatalog.CLASSIC
 var ghost_count: int = 4
 ## The player's slot is driven by a bot (benchmarks, demos, tests).
 var autopilot := false
+## Simulation version of the match (tests and tools only; the game always
+## plays the current version).
+var sim_version: int = SimVersion.SIM_VERSION
 
 
 static func classic(difficulty_: int = Difficulty.NORMAL, rivals: int = 0) -> GameSetup:
@@ -55,4 +58,5 @@ func duplicate_setup() -> GameSetup:
 	s.level_ref = level_ref
 	s.ghost_count = ghost_count
 	s.autopilot = autopilot
+	s.sim_version = sim_version
 	return s

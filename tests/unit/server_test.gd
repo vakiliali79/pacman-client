@@ -144,7 +144,7 @@ func test_mode2_version_rules_on_the_server() -> void:
 	t.inbox = [
 		[NetTransport.EV_PACKET, 2, NetMsg.hello(_ticket("a", 0, 8, "srv", SECRET, MatchConfig.MODE_ARENA_TIMED, 2))],   # (v2, mode 2)
 		[NetTransport.EV_PACKET, 3, NetMsg.hello(_ticket("b", 0, 8, "srv", SECRET, 3))],                                # unknown mode
-		[NetTransport.EV_PACKET, 4, NetMsg.hello(_ticket("c", 0, 8, "srv", SECRET, MatchConfig.MODE_ARENA_TIMED, 4))],   # future version
+		[NetTransport.EV_PACKET, 4, NetMsg.hello(_ticket("c", 0, 8, "srv", SECRET, MatchConfig.MODE_ARENA_TIMED, 5))],   # future version
 		[NetTransport.EV_PACKET, 5, NetMsg.hello(_ticket("d", 0, 9, "srv", SECRET, MatchConfig.MODE_ARENA_TIMED))],      # 9 players
 	]
 	host.poll_network()

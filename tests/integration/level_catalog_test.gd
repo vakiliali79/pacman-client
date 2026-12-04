@@ -41,7 +41,11 @@ func test_classic_set_alternates_mazes() -> void:
 
 func test_normal_difficulty_is_the_default_ruleset() -> void:
 	for mode in [MatchConfig.MODE_CLASSIC, MatchConfig.MODE_ARENA_FFA]:
-		check_eq(Difficulty.ruleset(mode, Difficulty.NORMAL).checksum(), Ruleset.defaults(mode).checksum(), "mode %d" % mode)
+		check_eq(Difficulty.ruleset(mode, Difficulty.NORMAL, 3).checksum(), Ruleset.defaults(mode).checksum(), "mode %d (v3)" % mode)
+		var tiered := Ruleset.defaults(mode)
+		if Difficulty.tiered(mode, 4):
+			tiered.ghost_tier = 1
+		check_eq(Difficulty.ruleset(mode, Difficulty.NORMAL, 4).checksum(), tiered.checksum(), "mode %d (v4: + ghost tier 1 in Arena)" % mode)
 		var e := Difficulty.ruleset(mode, Difficulty.EASY)
 		var h := Difficulty.ruleset(mode, Difficulty.HARD)
 		check(e.ghost_speed < Ruleset.defaults(mode).ghost_speed and h.ghost_speed > Ruleset.defaults(mode).ghost_speed, "speeds ordered")

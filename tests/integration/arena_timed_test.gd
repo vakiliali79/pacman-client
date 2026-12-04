@@ -204,7 +204,7 @@ func test_timed_replay_round_trip_and_tamper() -> void:
 	var res := v.verify(bytes)
 	check(res["ok"], "mode 2 replay verifies: %s" % res["error"])
 	var r: Replay = Replay.parse(bytes)["replay"]
-	check_eq([r.sim_version, r.final_tick, MatchConfig.from_bytes(r.config_bytes).mode], [3, 5400, MatchConfig.MODE_ARENA_TIMED], "v3, 5 400 ticks, mode 2")
+	check_eq([r.sim_version, r.final_tick, MatchConfig.from_bytes(r.config_bytes).mode], [SimVersion.SIM_VERSION, 5400, MatchConfig.MODE_ARENA_TIMED], "current version, 5 400 ticks, mode 2")
 	var t: Replay = Replay.parse(bytes)["replay"]
 	t.scores[1] += 10
 	check(not v.verify(t.to_bytes())["ok"], "inflated score rejected")

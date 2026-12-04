@@ -67,8 +67,9 @@ func _init(s: GameSetup) -> void:
 
 func _build() -> void:
 	var cfg := MatchConfig.new()
+	cfg.sim_version = setup.sim_version
 	cfg.mode = setup.mode
-	cfg.ruleset = Difficulty.ruleset(setup.mode, setup.difficulty)
+	cfg.ruleset = Difficulty.ruleset(setup.mode, setup.difficulty, setup.sim_version)
 	cfg.seed = setup.seed
 	cfg.player_count = 1 + setup.ai_count
 	cfg.ghost_count = setup.ghost_count

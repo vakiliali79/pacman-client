@@ -5,6 +5,8 @@ extends RefCounted
 ## serialized form is stored in replays and covered by `checksum()`.
 
 const FORMAT := 1
+## Format 2 = format 1 + ghost_tier (sim version 4, Arena modes only).
+const FORMAT_TIERED := 2
 
 var pac_speed: int = 330            ## units per tick (TILE = 1024)
 var ghost_speed: int = 300
@@ -40,6 +42,10 @@ var level_mult_max: int = 10
 var score_rival: int = 500          ## + victim's streak / rival_streak_div
 var rival_streak_div: int = 10
 var match_ticks: int = 30 * 180     ## timed modes: 3 minutes
+## Ghost AI tier (sim version 4, Arena modes): 0 simple (the legacy brain),
+## 1 shortest path with personalities, 2 coordinated pincers. -1 = not set:
+## the ruleset is written in format 1, byte-identical to versions 2 and 3.
+var ghost_tier: int = -1
 
 
 static func defaults(mode: int) -> Ruleset:
@@ -54,7 +60,7 @@ static func defaults(mode: int) -> Ruleset:
 func to_bytes() -> PackedByteArray:
 	var buf := StreamPeerBuffer.new()
 	buf.big_endian = false
-	buf.put_u16(FORMAT)
+	buf.put_u16(FORMAT if ghost_tier < 0 else FORMAT_TIERED)
 	for v in [pac_speed, ghost_speed, ghost_fright_speed, ghost_tunnel_speed, ghost_eaten_speed,
 			ghost_house_speed, corner_window, pellet_slow, collide_radius, turn_buffer_ticks,
 			fright_ticks, pac_respawn_ticks, spawn_shield_ticks, ghost_respawn_ticks,
@@ -67,6 +73,8 @@ func to_bytes() -> PackedByteArray:
 		buf.put_u16(arr.size())
 		for v in arr:
 			buf.put_32(v)
+	if ghost_tier >= 0:
+		buf.put_u8(ghost_tier)
 	return buf.data_array
 
 
@@ -74,7 +82,10 @@ static func from_bytes(bytes: PackedByteArray) -> Ruleset:
 	var buf := StreamPeerBuffer.new()
 	buf.big_endian = false
 	buf.data_array = bytes
-	if bytes.size() < 2 or buf.get_u16() != FORMAT:
+	if bytes.size() < 2:
+		return null
+	var format := buf.get_u16()
+	if format != FORMAT and format != FORMAT_TIERED:
 		return null
 	var r := Ruleset.new()
 	var names := ["pac_speed", "ghost_speed", "ghost_fright_speed", "ghost_tunnel_speed", "ghost_eaten_speed",
@@ -96,6 +107,12 @@ static func from_bytes(bytes: PackedByteArray) -> Ruleset:
 		for i in n:
 			arr.append(buf.get_32())
 		r.set(name, arr)
+	if format == FORMAT_TIERED:
+		if buf.get_available_bytes() < 1:
+			return null
+		r.ghost_tier = buf.get_u8()
+		if r.ghost_tier > 2:
+			return null
 	return r
 
 

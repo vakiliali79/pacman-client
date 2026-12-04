@@ -39,6 +39,20 @@ func test_v2_scenarios_identical_when_stamped_v3() -> void:
 	_compare(load_golden(2), DeterminismSuite.run_all(3), KEYS + ["events", "inputs"], "v2 stamped v3")
 
 
+## Phase 4 (P4): Classic never changes. The v2 Classic scenarios stamped
+## version 4 are byte-identical to the v2 golden file.
+func test_classic_identical_when_stamped_v4() -> void:
+	var golden := load_golden(2)
+	var subset := {"scenarios": {}}
+	var actual := {}
+	for sc in DeterminismSuite.SCENARIOS:
+		if sc[1] == MatchConfig.MODE_CLASSIC:
+			subset["scenarios"][sc[0]] = golden["scenarios"][sc[0]]
+			actual[sc[0]] = DeterminismSuite.run_scenario(sc, 4)
+	check(actual.size() >= 1, "Classic scenarios present (%d)" % actual.size())
+	_compare(subset, actual, KEYS + ["events", "inputs"], "Classic v2 stamped v4")
+
+
 func test_matches_golden_hashes_v3() -> void:
 	check_eq(int(load_golden(3).get("sim_version", 0)), 3, "sim_v3.json is the version 3 file")
 	_compare(load_golden(3), DeterminismSuite.run_all_v3(), KEYS + KEYS_V3, "v3")

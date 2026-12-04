@@ -6,13 +6,16 @@ class_name SimVersion
 ## Version 3 = version 2 + mode 2 (Arena large_timed). For modes 0 and 1 both
 ## versions run the same code and give byte-identical states, so version 2
 ## replays and golden results stay valid (docs/phase3-design.md §4).
+## Version 4 = version 3 + ghost AI tiers and relative fright in the Arena
+## modes (1, 2) (docs/phase4-plan.md, P1-P4). Classic (mode 0) is identical
+## in versions 2, 3 and 4.
 
-const SIM_VERSION := 3          ## recorded by every new match
+const SIM_VERSION := 4          ## recorded by every new match
 const GEN_VERSION := 1
 const PROTOCOL_VERSION := 1
 
 ## Versions this build can simulate and verify.
-const SUPPORTED: Array[int] = [2, 3]
+const SUPPORTED: Array[int] = [2, 3, 4]
 
 const ERR_VERSION := "sim_version_mismatch"
 const ERR_UNKNOWN_MODE := "unknown_mode"
@@ -30,7 +33,7 @@ static func modes_for(version: int) -> Array[int]:
 	match version:
 		2:
 			return [0, 1]
-		3:
+		3, 4:
 			return [0, 1, 2]
 	return []
 
