@@ -51,7 +51,9 @@ func test_fixed_timestep_is_independent_of_frame_rate() -> void:
 		var b := _drive([1.0 / 30.0], 900, human)
 		var c := _drive([1.0 / 144.0, 1.0 / 90.0], 900, human)
 		var d := _drive(jitter, 900, human)
-		check(a.size() >= 300, "a run of at least 300 ticks (%d)" % a.size())
+		# sanity floor only (v4 ghosts end the random-input human's run sooner);
+		# the property is per-tick equality across frame rates
+		check(a.size() >= 240, "a run of at least 240 ticks (%d)" % a.size())
 		for other: Dictionary in [b, c, d]:
 			check_eq(other.size(), a.size(), "same number of ticks at every frame rate (human=%s)" % human)
 		# every tick, not samples

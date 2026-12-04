@@ -13,8 +13,9 @@ func _cfg(mode: int, players: int, ghosts: int, seed: int = 1) -> MatchConfig:
 
 
 ## Open arena (no house), ghosts always chasing, no bonus.
-func _open(players: int, ghosts: int, seed: int = 1, mode: int = MatchConfig.MODE_ARENA_FFA) -> Simulation:
+func _open(players: int, ghosts: int, seed: int = 1, mode: int = MatchConfig.MODE_ARENA_FFA, version: int = SimVersion.SIM_VERSION) -> Simulation:
 	var cfg := _cfg(mode, players, ghosts, seed)
+	cfg.sim_version = version
 	cfg.ruleset.phase_schedule = PackedInt32Array()
 	cfg.ruleset.bonus_at_percent = PackedInt32Array()
 	return Simulation.new(cfg, TestMazes.open_arena())
@@ -136,8 +137,9 @@ func test_chain_resets_with_new_power_period() -> void:
 	check_eq(p.ghost_chain, 0, "chain cleared when power ends")
 
 
+## The global fright of versions 2 and 3 (v4 Arena: relative_fright_test).
 func test_power_orb_frightens_and_reverses_ghosts() -> void:
-	var sim := _open(1, 2)
+	var sim := _open(1, 2, 1, MatchConfig.MODE_ARENA_FFA, 3)
 	var p := sim.state.pacs[0]
 	_place(sim, p, 2, 3, Dir.LEFT)          # orb at (1,3)
 	var g := sim.state.ghosts[1]

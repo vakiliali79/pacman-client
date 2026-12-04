@@ -22,7 +22,15 @@ var end_reason: int = 0
 ## Classic and Small Arena states are byte-identical to sim version 2.
 var items_collected := PackedInt32Array()
 
+## Version 4 ghost AI targeting (tiers 1-2, Arena): per ghost, the hunted
+## pac slot (255 = none) and the tick until which that choice is locked.
+## Empty otherwise, and then not serialized (versions 2/3 and Classic keep
+## their exact bytes).
+var ghost_target := PackedByteArray()
+var ghost_lock_until := PackedInt32Array()
+
 const TRAILER_ITEMS_COLLECTED := 1
+const TRAILER_GHOST_AI := 2
 
 
 func serialize() -> PackedByteArray:
@@ -52,6 +60,12 @@ func serialize() -> PackedByteArray:
 		buf.put_u8(items_collected.size())
 		for v in items_collected:
 			buf.put_u16(v)
+	if not ghost_target.is_empty():
+		buf.put_u8(TRAILER_GHOST_AI)
+		buf.put_u8(ghost_target.size())
+		for i in ghost_target.size():
+			buf.put_u8(ghost_target[i])
+			buf.put_u32(ghost_lock_until[i])
 	return buf.data_array
 
 
@@ -81,11 +95,22 @@ static func deserialize(bytes: PackedByteArray) -> SimState:
 		var g := GhostState.new()
 		g.read_from(buf)
 		s.ghosts.append(g)
-	if buf.get_available_bytes() > 0 and buf.get_u8() == TRAILER_ITEMS_COLLECTED:
-		var count := buf.get_u8()
-		s.items_collected.resize(count)
-		for i in count:
-			s.items_collected[i] = buf.get_u16()
+	while buf.get_available_bytes() > 0:
+		match buf.get_u8():
+			TRAILER_ITEMS_COLLECTED:
+				var count := buf.get_u8()
+				s.items_collected.resize(count)
+				for i in count:
+					s.items_collected[i] = buf.get_u16()
+			TRAILER_GHOST_AI:
+				var count := buf.get_u8()
+				s.ghost_target.resize(count)
+				s.ghost_lock_until.resize(count)
+				for i in count:
+					s.ghost_target[i] = buf.get_u8()
+					s.ghost_lock_until[i] = buf.get_u32()
+			_:
+				break   # unknown trailer: stop (never written by this build)
 	return s
 
 

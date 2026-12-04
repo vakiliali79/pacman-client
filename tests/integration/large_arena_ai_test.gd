@@ -5,6 +5,8 @@ extends TestCase
 ## fruit, avoid ghosts, and Hard bots hunt rivals they can eat while powered.
 ## Modes 0 and 1 keep their Phase 2.2 behaviour (version_compat_test compares
 ## them with the 3.0 baseline; this file checks the mode guard).
+## Phase 4: SimpleBot is the frozen reference bot, so these checks run at
+## version 3 (the ghosts it was built against); the v4 bots have their own.
 
 const REF := "arena:large_v1"
 const ALL: Array[int] = [Difficulty.EASY, Difficulty.NORMAL, Difficulty.HARD]
@@ -12,8 +14,9 @@ const ALL: Array[int] = [Difficulty.EASY, Difficulty.NORMAL, Difficulty.HARD]
 
 static func _game(difficulty: int, pacs: int, seed_value: int, mode: int = MatchConfig.MODE_ARENA_TIMED, ghosts: int = 4) -> Dictionary:
 	var mc := MatchConfig.new()
+	mc.sim_version = 3
 	mc.mode = mode
-	mc.ruleset = Difficulty.ruleset(mode, difficulty)
+	mc.ruleset = Difficulty.ruleset(mode, difficulty, 3)
 	mc.seed = seed_value
 	mc.player_count = pacs
 	mc.ghost_count = ghosts

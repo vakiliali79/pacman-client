@@ -75,6 +75,10 @@ func _init(cfg: MatchConfig, lvl: LevelData, source: Callable = Callable()) -> v
 		var g := GhostState.new()
 		g.id = i
 		state.ghosts.append(g)
+	if ghost_tier >= 1:
+		state.ghost_target.resize(cfg.ghost_count)
+		state.ghost_target.fill(GhostAI.NO_TARGET)
+		state.ghost_lock_until.resize(cfg.ghost_count)
 	_load_level(0)
 	for p in state.pacs:
 		Movement.place_at(p, level, p.spawn_tile)
@@ -314,6 +318,8 @@ func _ghost_speed(g: GhostState) -> int:
 	var r := config.ruleset
 	match g.mode:
 		GhostState.MODE_ACTIVE:
+			if ghost_tier >= 0 and GhostAI.charged_threat(self, level.idx(g.tx, g.ty)) != null:   # relative fright
+				return mini(r.ghost_fright_speed, r.ghost_tunnel_speed) if level.tunnel[Movement.nearest_tile(g, level)] == 1 else r.ghost_fright_speed
 			return r.ghost_tunnel_speed if level.tunnel[Movement.nearest_tile(g, level)] == 1 else r.ghost_speed
 		GhostState.MODE_FRIGHTENED:
 			return mini(r.ghost_fright_speed, r.ghost_tunnel_speed) if level.tunnel[Movement.nearest_tile(g, level)] == 1 else r.ghost_fright_speed
@@ -405,11 +411,19 @@ func _pickup(p: PacState, t: int) -> void:
 			award(p, r.score_power)
 			p.power_ticks = r.fright_ticks
 			p.ghost_chain = 0
-			for g in state.ghosts:
-				if g.is_hunting_ground():
-					g.mode = GhostState.MODE_FRIGHTENED
-					g.mode_ticks = r.fright_ticks
-					g.force_reverse = true
+			if ghost_tier >= 0:
+				# relative fright (v4 Arena): no global FRIGHTENED mode; ghosts
+				# near the eater turn round, the AI makes them flee it
+				var field := DistanceField.from(level, t)
+				for g in state.ghosts:
+					if g.mode == GhostState.MODE_ACTIVE and field[level.idx(g.tx, g.ty)] <= GhostAI.FLEE_RADIUS:
+						g.force_reverse = true
+			else:
+				for g in state.ghosts:
+					if g.is_hunting_ground():
+						g.mode = GhostState.MODE_FRIGHTENED
+						g.mode_ticks = r.fright_ticks
+						g.force_reverse = true
 			_events.append(SimEvent.new(SimEvent.Type.POWER_EATEN, p.id, t, r.score_power))
 		mode.on_item_collected(self, p, item)
 	if state.bonus_ticks > 0 and t == level.bonus_tile:
@@ -522,7 +536,8 @@ func _collide_ghosts() -> void:
 		for g in state.ghosts:
 			if (g.mode != GhostState.MODE_ACTIVE and g.mode != GhostState.MODE_FRIGHTENED) or not _near(p, g) or not touched(p.id, n_p + g.id):
 				continue
-			if g.mode == GhostState.MODE_FRIGHTENED:
+			# v4 Arena (relative fright): any Charged pac eats the ACTIVE ghost it touches
+			if g.mode == GhostState.MODE_FRIGHTENED or (ghost_tier >= 0 and p.power_ticks > 0):
 				if p.power_ticks > 0:
 					var pts := r.score_ghost_base << mini(p.ghost_chain, 3)
 					award(p, pts)

@@ -133,8 +133,9 @@ func _draw_enemy(g: GhostState, c: Vector2, facing: int) -> void:
 		GhostState.MODE_HOUSE:
 			c.y += sin(t * 5.0 + g.id) * cell * 0.12
 	var col := Palette.ENEMIES[g.id % Palette.ENEMIES.size()]
-	if g.mode == GhostState.MODE_FRIGHTENED:
-		var flash := g.mode_ticks < 45 and int(t * 8.0) % 2 == 0
+	var fright_left := fright_ticks_for_human(session, g)
+	if fright_left > 0:
+		var flash := fright_left < 45 and int(t * 8.0) % 2 == 0
 		draw_set_transform(c, t * 1.5, Vector2(cell, cell))
 		draw_colored_polygon(_fright_body, Palette.FRIGHT_FLASH if flash else Palette.FRIGHT)
 		draw_set_transform(c, 0.0, Vector2(cell, cell))
@@ -149,6 +150,19 @@ func _draw_enemy(g: GhostState, c: Vector2, facing: int) -> void:
 	draw_set_transform(Vector2.ZERO)
 	draw_circle(c, cell * 0.27, col.darkened(0.25))
 	_eye(c, look, cell * 0.16)
+
+
+## Ticks the ghost stays edible for the human, 0 if it is not: the global
+## frightened mode, or (v4 Arena, relative fright) any ACTIVE ghost while the
+## human is Charged. Display only.
+static func fright_ticks_for_human(s: GameSession, g: GhostState) -> int:
+	if g.mode == GhostState.MODE_FRIGHTENED:
+		return maxi(1, g.mode_ticks)
+	if s.sim.ghost_tier >= 0 and g.mode == GhostState.MODE_ACTIVE:
+		var h := s.human()
+		if h != null and h.alive and h.power_ticks > 0:
+			return h.power_ticks
+	return 0
 
 
 func _eye(c: Vector2, look: Vector2, r: float) -> void:

@@ -1,5 +1,6 @@
 extends TestCase
-## Phase 4.2: version 4 ghost AI (tiers 0 and 1, personalities).
+## Phase 4.2-4.3: version 4 ghost AI (tiers, personalities, multiplayer
+## targeting with hysteresis, relative fright).
 
 
 static func _sim(d: int, lvl: LevelData, players: int = 2, mode: int = MatchConfig.MODE_ARENA_TIMED) -> Simulation:
@@ -94,6 +95,7 @@ func test_personality_targets() -> void:
 	var far := walk[0]
 	var stalker := gs[0]
 	_put(lvl, stalker, far)
+	sim.state.ghost_target[0] = p.id
 	check_eq(GhostAI.chase_tile(sim, stalker, p, far), pt, "Stalker: the pac's tile")
 	var amb := gs[1]
 	check_eq(GhostAI.chase_tile(sim, amb, p, far), DistanceField.nearest_walkable(lvl, p.tx - GhostAI.AMBUSH_AHEAD, p.ty), "Ambusher: 4 tiles ahead")
@@ -122,9 +124,11 @@ func test_target_ignores_powered_and_dead_pacs() -> void:
 	order.sort_custom(func(a: int, b: int) -> bool: return DistanceField.between(lvl, here, lvl.idx(ps[a].tx, ps[a].ty)) < DistanceField.between(lvl, here, lvl.idx(ps[b].tx, ps[b].ty)))
 	ps[order[0]].power_ticks = 50
 	ps[order[1]].alive = false
-	check(GhostAI.target_pac(sim, here) == ps[order[2]], "the only alive unpowered pac")
+	var g := sim.state.ghosts[0]
+	check(GhostAI.select_target(sim, g, here) == ps[order[2]], "the only alive unpowered pac")
 	ps[order[2]].power_ticks = 1
-	check(GhostAI.target_pac(sim, here) == null, "nobody to hunt")
+	check(GhostAI.select_target(sim, g, here) == null, "nobody to hunt")
+	check_eq(int(sim.state.ghost_target[0]), GhostAI.NO_TARGET, "target cleared")
 
 
 ## Long v4 runs on each tier: no ghost ever stops in a corridor or leaves the
