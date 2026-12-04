@@ -34,8 +34,8 @@ const SCENARIOS_V3: Array = [
 ]
 
 ## Sim version 4 scenarios (golden/sim_v4.json): the Arena modes with the
-## version 4 ghost tiers, one per difficulty preset (the 9th field). The
-## file is provisional while Phase 4 tunes the AI; frozen when 0.4.0 ships.
+## version 4 ghost tiers, one per difficulty preset (the 9th field). Frozen
+## with 0.4.0: a change to these hashes is a new simulation version.
 ## [name, mode, seed, players, ghosts, ticks, controller kind, level ref, difficulty]
 const SCENARIOS_V4: Array = [
 	["ffa4_mixed_easy", MatchConfig.MODE_ARENA_FFA, 0x4E000004, 4, 4, 5400, "mixed", TestMazes.REF_ARENA_8P, Difficulty.EASY],

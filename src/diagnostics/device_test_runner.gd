@@ -46,8 +46,10 @@ func run_stage(i: int) -> String:
 		var mismatches: Array = []
 		var hashes := {}
 		# version 2 scenarios (stamped 2 and 3) against sim_v2.json, the
-		# version 3 (mode 2) scenarios against sim_v3.json
-		for run in [["v2", 2, DeterminismSuite.run_all(2)], ["v2@3", 2, DeterminismSuite.run_all(3)], ["v3", 3, DeterminismSuite.run_all_v3()]]:
+		# version 3 (mode 2) scenarios against sim_v3.json, the version 4
+		# (ghost tiers) scenarios against sim_v4.json
+		for run in [["v2", 2, DeterminismSuite.run_all(2)], ["v2@3", 2, DeterminismSuite.run_all(3)], ["v3", 3, DeterminismSuite.run_all_v3()],
+				["v4", 4, DeterminismSuite.run_all_v4()]]:
 			var actual: Dictionary = run[2]
 			var text := FileAccess.get_file_as_string(GOLDEN % run[1])
 			var golden = JSON.parse_string(text) if text != "" else null
@@ -67,7 +69,7 @@ func run_stage(i: int) -> String:
 	if st == "replay":
 		var t := Time.get_ticks_msec()
 		var bad: Array = []
-		for sc in DeterminismSuite.SCENARIOS + DeterminismSuite.SCENARIOS_V3:
+		for sc in DeterminismSuite.SCENARIOS + DeterminismSuite.SCENARIOS_V3 + DeterminismSuite.SCENARIOS_V4:
 			if not DeterminismSuite.verify_replay_roundtrip(sc):
 				bad.append(sc[0])
 		result["replay"] = {"pass": bad.is_empty(), "failed": bad, "ms": Time.get_ticks_msec() - t}
