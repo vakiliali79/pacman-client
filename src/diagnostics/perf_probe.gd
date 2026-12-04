@@ -16,6 +16,16 @@ var input_ms_avg := 0.0
 var input_ms_max := 0.0
 var inputs := 0
 var objects_end := 0
+## Large Arena camera metrics (design §8): frames with the camera outside
+## the map, per-frame camera steps (canvas units) and the camera lag: the
+## distance (tiles) between the camera centre and where the clamp would put
+## the human (0 when centred or held at an edge). Empty for Classic and the
+## Small Arena.
+var cam_frames := 0
+var cam_outside := 0
+var cam_steps := PackedFloat32Array()
+var cam_dist := PackedFloat32Array()
+var _cam_last := Vector2.INF
 
 
 func _init(warmup: float = 0.0) -> void:
@@ -47,6 +57,22 @@ func measured_seconds() -> float:
 	return maxf(0.0, elapsed - warmup_s)
 
 
+## Called each measured frame of a Large Arena run with an active camera.
+func camera_frame(view: GameView) -> void:
+	if warmup_s > 0.0 and elapsed < warmup_s:
+		return
+	var cam := view.camera
+	cam_frames += 1
+	if not Rect2(Vector2.ZERO, cam.map_size).grow(0.01).encloses(cam.visible_rect()):
+		cam_outside += 1
+	var o := view.world.position
+	if _cam_last != Vector2.INF:
+		cam_steps.append((o - _cam_last).length())
+	_cam_last = o
+	if view.session.human().alive:
+		cam_dist.append((cam.clamp_center(view.human_draw_px()) - cam.center).length() / view.cell)
+
+
 static func pct(sorted: PackedFloat32Array, p: float) -> float:
 	if sorted.is_empty():
 		return 0.0
@@ -69,6 +95,26 @@ func summary() -> Dictionary:
 	var st := 0.0
 	for v in steps:
 		st += v
+	var out := _summary(f, s, pr, total, slow, st)
+	if cam_frames > 0:
+		var mean := 0.0
+		for v in cam_steps:
+			mean += v
+		mean /= maxi(1, cam_steps.size())
+		var var_ := 0.0
+		for v in cam_steps:
+			var_ += (v - mean) * (v - mean)
+		var d := cam_dist.duplicate()
+		d.sort()
+		out["camera_frames"] = cam_frames
+		out["camera_frames_outside_map"] = cam_outside
+		out["camera_step_sigma"] = snappedf(sqrt(var_ / maxi(1, cam_steps.size())), 0.01)
+		out["camera_lag_tiles_p50"] = snappedf(pct(d, 50), 0.01)
+		out["camera_lag_tiles_p95"] = snappedf(pct(d, 95), 0.01)
+	return out
+
+
+func _summary(f: PackedFloat32Array, s: PackedFloat32Array, pr: PackedFloat32Array, total: float, slow: int, st: float) -> Dictionary:
 	return {
 		"seconds": snappedf(measured_seconds(), 0.01),
 		"frames": frames.size(),

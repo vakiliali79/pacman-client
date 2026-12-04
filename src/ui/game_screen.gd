@@ -28,8 +28,10 @@ var dpad := DPad.new()
 var swipe := SwipeInput.new()
 var sfx := Sfx.new()
 var overlay := Overlay.new()
-## Large Arena only (null otherwise): live leaderboard, design §6.2.
+## Large Arena only (null otherwise): live leaderboard (design §6.2) and
+## minimap (§6.5); the camera lives in the GameView (§6.4).
 var leaderboard: Leaderboard
+var minimap: Minimap
 ## Large Arena: seconds left at the last timer tick sound, and the time the
 ## "TIME!" banner has been up (-1 = not shown).
 var _last_tick_sec := -1
@@ -79,6 +81,8 @@ func _ready() -> void:
 	if setup.mode == MatchConfig.MODE_ARENA_TIMED:
 		leaderboard = Leaderboard.new()
 		add_child(leaderboard)
+		minimap = Minimap.new()
+		add_child(minimap)
 	add_child(dpad)
 	dpad.held.connect(func(d: int) -> void: session.set_held(d))
 	add_child(swipe)
@@ -139,13 +143,42 @@ func _layout() -> void:
 			dpad.size = Vector2(d, d)
 			dpad.position = Vector2(safe.end.x - d - 16.0, safe.end.y - d - 16.0)
 		avail = Rect2(safe.position + Vector2(side, 8), Vector2(safe.size.x - side - right - 8, safe.size.y - 16))
-	var sz := view.fit(avail.size)
-	view.position = (avail.position + (avail.size - sz) / 2.0).floor()
-	if leaderboard != null:
-		# portrait: top-left of the play area; landscape: the HUD column
-		# under its fields (design §6.2)
-		leaderboard.position = (avail.position + Vector2(4, 4)) if not landscape else safe.position + Vector2(8, 460)
+	var sz: Vector2
+	if setup.mode == MatchConfig.MODE_ARENA_TIMED:
+		sz = _layout_large(avail, safe, landscape)
+	else:
+		sz = view.fit(avail.size)
+		view.position = (avail.position + (avail.size - sz) / 2.0).floor()
 	diag.position = Vector2(safe.position.x + 12, safe.end.y - 64) if not show_dpad or landscape else Vector2(safe.position.x + 12, view.position.y + sz.y + 4)
+
+
+## Large Arena (design §2.1, §6.2, §6.4, §6.5): the map at Classic's tile
+## size with camera follow on the overflowing axes; the leaderboard and the
+## minimap over the play area (portrait) or in the HUD column (landscape).
+## Swipes starting on either are discarded. Returns the play-area size.
+func _layout_large(avail: Rect2, safe: Rect2, landscape: bool) -> Vector2:
+	var scale := get_viewport().get_final_transform().get_scale().x
+	var sz := view.setup_camera(avail.size, scale)
+	view.position = (avail.position + (avail.size - sz) / 2.0).floor()
+	var lvl := session.sim.level
+	var tiles := Vector2i(lvl.width, lvl.height)
+	minimap.visible = view.camera_active()
+	if not landscape:
+		leaderboard.position = view.position + Vector2(4, 4)
+		var space := Vector2(sz.x - leaderboard.size.x - 24.0, sz.y * 0.4)
+		minimap.configure(view, Minimap.tile_for(space, tiles, scale, 4.0), 10.0, 14.0)
+		minimap.position = Vector2(view.position.x + sz.x - minimap.size.x - 8.0, view.position.y + 8.0)
+	else:
+		leaderboard.position = safe.position + Vector2(8, 460)
+		var top := leaderboard.position.y + Leaderboard.ROW_H * (Leaderboard.SHOWN + 1) + 24.0
+		var space := Vector2(hud.size.x - 16.0, safe.end.y - top - 8.0)
+		minimap.configure(view, Minimap.tile_for(space, tiles, scale, 7.0), 14.0, 20.0)
+		minimap.position = Vector2(safe.position.x + 8.0, top)
+	var lb_rect := Rect2(leaderboard.position, Vector2(leaderboard.size.x, Leaderboard.ROW_H * (Leaderboard.SHOWN + 1) + 12.0))
+	swipe.exclude = [lb_rect]
+	if minimap.visible:
+		swipe.exclude.append(minimap.get_rect())
+	return sz
 
 
 ## Display safe area (notches, rounded corners) in viewport coordinates.
@@ -170,6 +203,7 @@ func _process(delta: float) -> void:
 	hud.refresh(session, _best)
 	if leaderboard != null:
 		leaderboard.refresh(session, delta)
+		minimap.refresh(delta)
 		_large_timer_effects(delta)
 	var was := touch_fx.active()
 	touch_fx.step(delta)
@@ -177,6 +211,8 @@ func _process(delta: float) -> void:
 		touch_fx.queue_redraw()
 	if probe != null and not _done:
 		probe.frame(delta, session, n)
+		if view.camera_active():
+			probe.camera_frame(view)
 		if probe.measured_seconds() >= bench_seconds:
 			_done = true
 			var sm := probe.summary()

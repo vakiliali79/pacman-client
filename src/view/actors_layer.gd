@@ -46,6 +46,11 @@ static func _rounded_rect(h: float, r: float, steps: int) -> PackedVector2Array:
 	return pts
 
 
+## Draw position (tile units, wrapped) of actor `k`: what _draw uses.
+func draw_pos(k: int, a: ActorState) -> Vector2:
+	return _pos(k, a)
+
+
 func _pos(k: int, a: ActorState) -> Vector2:
 	var pv := session.prev
 	var lvl := session.sim.level

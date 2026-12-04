@@ -11,6 +11,11 @@ signal touched(at: Vector2)
 @export var threshold_dp := 11.0
 var _anchor := Vector2.ZERO
 var _finger := -1
+## Viewport rectangles where a touch never starts a swipe (Large Arena: the
+## minimap and the leaderboard, design §6.5). Empty elsewhere.
+var exclude: Array[Rect2] = []
+## Touches discarded because they started in an excluded rectangle (tests).
+var excluded_touches := 0
 
 
 ## Swipe distance in viewport units for the current screen density.
@@ -34,7 +39,11 @@ static func dp_to_viewport() -> float:
 func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventScreenTouch:
 		# a press on the tracked finger means its release was lost (app switch)
-		if event.pressed and (_finger < 0 or event.index == _finger):
+		if event.pressed and _excluded(event.position):
+			excluded_touches += 1
+			if event.index == _finger:
+				_finger = -1
+		elif event.pressed and (_finger < 0 or event.index == _finger):
 			_finger = event.index
 			_anchor = event.position
 			touched.emit(event.position)
@@ -64,6 +73,13 @@ func feed_drag(pos: Vector2, threshold: float = -1.0) -> int:
 	_anchor = pos
 	direction.emit(d)
 	return d
+
+
+func _excluded(p: Vector2) -> bool:
+	for r in exclude:
+		if r.has_point(p):
+			return true
+	return false
 
 
 ## Forgets the tracked finger (app in the background).

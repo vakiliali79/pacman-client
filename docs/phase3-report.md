@@ -606,3 +606,61 @@ simulation (`src/core`), the map, the rules and the replay format are unchanged.
 ### Limitations
 - The leaderboard sits over the top-left of the maze until the camera (3.4b) moves the play area under the overlays.
 - No device run. 3.3 scans not repeated, since bots are unchanged. CI is still blocked by billing.
+
+## 3.4b Camera follow and minimap
+
+Scope: design §2.1, §6.4–§6.6, §7.2 step 3.4b. These are presentation-only changes. The simulation, session input, replays and the Classic / Small Arena paths are unchanged. Not started: 3.5 (setup and results screens).
+
+### What changed
+- **`ViewCamera`** (`src/view/view_camera.gd`, new; pure math):
+  - Each axis follows only when the map overflows the play area on that axis.
+  - Smoothing: τ = 0.12 s.
+  - Clamp after every update, and pixel-snapped offsets kept on whole physical pixels inside the map.
+  - Tunnel wrap: a target jump of more than half the map triggers a 0.15 s ease to the opposite clamped edge.
+- **`GameView`:**
+  - All map layers now sit in one `world` node. `fit()` (Classic, Small Arena) leaves it at (0, 0), as before.
+  - `setup_camera()` (Large only):
+    - the reference cell is Classic's 21 × 24 `fit()` cell;
+    - the play area is `min(map, available)` per axis;
+    - the target is the human's interpolated draw position, the same value the actors layer draws.
+  - Camera behaviour:
+    - snaps on the first frame, during READY, on resize or rotation, and on resume;
+    - frozen while paused;
+    - holds while the human is dead;
+    - on respawn, eases, or cuts after a 0.2 s fade when the spawn is more than a screen away.
+- **`Minimap`** (`src/ui/minimap.gd`, new):
+  - Content: a static map texture built once per level, alive pacs as slot-coloured dots (you larger, with a gold ring, drawn last), and the camera frame. Ghosts, pellets and the fruit are not shown.
+  - Fades to 30 % in 0.2 s when you, or a ghost within 3 tiles of you, is under it.
+  - Display-only (`mouse_filter = IGNORE`).
+  - Tile size is at least 4 canvas units and 4 physical px.
+  - Placement: top-right of the play area in portrait; in the HUD column under the leaderboard in landscape.
+  - Shown only while the camera follows.
+- **`SwipeInput`:** swipes that start inside the minimap or leaderboard rectangles are discarded (`exclude`). The D-pad doesn't overlap either.
+- **`PerfProbe`:** camera metrics for the Large run (frames outside the map, step σ, lag).
+- **New tools:**
+  - `tools/ui/large_view_flow.gd`: the real `GameScreen` at fixed 60 fps.
+  - `tools/phase3/classic_small_capture.gd`: deterministic Classic and Small Arena captures.
+
+### Deviations and decisions (routine, within the design)
+1. **Tunnel wrap ease curve.** After a wrap the pac re-enters half outside the far edge. "Visible within 1 frame" therefore needs that edge on screen by the next frame. A smoothstep ease left the pac off-screen for 5 frames. The ease is now front-loaded: ease-out with exponent 12, so 95 % of the travel happens in the first 2/9 of the time. It still settles within 0.15 s, with no long pan.
+2. **"No overflow" case.** At Classic's reference cell the 29 × 37 map always overflows on Classic's limiting axis. A fixed camera on both axes therefore can't happen with this map, so it is tested in `ViewCamera` alone.
+3. **Minimap wall colour** `26458c` (was `2b4c9a` in the first draft). This gives every slot colour at least 3:1 contrast (minimum 3.34, slot 3); the draft gave 2.97.
+4. **"Screenshots identical to the 0.2.2 shots".** The 3.0 report showed that free-running captures aren't pixel-reproducible: animations follow wall-clock time and the particle RNG is cosmetic and unseeded. The check is done instead with a deterministic capture: `--fixed-fps 60`, particle RNGs seeded by the tool only. The same captures from the code before 3.4b (`9ce303d`, via a git worktree) and after are compared pixel for pixel. Since 3.0 showed Classic and Small Arena unchanged since 0.2.2 by hashes and replays, this checks the same thing exactly.
+
+### Results (x86_64, Godot 4.7.2; headless unless noted)
+| Check (design §7.2, 3.4b) | Result |
+|---|---|
+| `view_camera_test.gd` (new, 7) | all pass. Covers: axes per layout (portrait with D-pad: x and y; swipe-only; landscape: y only, x narrowed to the map); clamp for 400+ random targets and every corner and edge at both screens and orientations (scales 1.0 and 1.694; 0 frames outside, offsets on whole physical px); a 40 s real match with 0 frames outside and the pac within 1.5 tiles of the centre in straight runs; smoothness on a straight run at 60 / 90 / 120 / 144 Hz and jittery frames (step σ ≤ 0.5, no step against the motion); both tunnels both ways (0 frames outside, opposite edge within 0.15 s + 1 frame, pac visible within 1 frame); death hold and respawn within 0.4 s (near: ease; far: cut after fade); pause freeze, resume snap, READY on the spawn |
+| `presentation_boundary_test.gd` (new, 2) | identical hash on all 1 200 ticks with no view vs camera at 704 × 1108 (scale 1.0 and 1.694), landscape and swipe-only (minimap updated too); replays recorded with the camera verify; source check passes for `view_camera.gd`, `minimap.gd` and the `GameView` camera section (no `rng`, step, input push, `advance`, state writes or replay access) |
+| `large_view_flow.gd`, headless and Xvfb, `--fixed-fps 60` | **PASS, 126 checks.** Covers: four-edge drive by scripted input to all 4 edges and 4 corners in portrait with D-pad, swipe-only and landscape (camera inside the map and pac fully inside the play area on every frame; corner screenshots); minimap on every frame of a full 1 + 7 match (dots on pac tiles, dead pacs hidden, frame = visible rectangle); readability at 720 × 1600, scale 1.0 (4 px per tile, dots 10 / 14 px, contrast ≥ 3:1 for all 8 colours against walls and corridors, no overlap with HUD, leaderboard or D-pad, fades to 30 % under the human); inertness (taps and 4 swipe directions on minimap and leaderboard: no direction, no input applied, touch discarded, no ripple, camera unchanged, 0 mouse clicks; control swipe on the maze is applied); Classic and Small Arena have no camera, minimap, leaderboard or swipe exclusion, and the world sits at (0, 0) |
+| Classic and Small Arena unchanged (deterministic capture, before vs after 3.4b) | **18 of 18 screenshots pixel-identical**: Classic solo, Classic 3 rivals and Small Arena 1 + 7, each at 720 × 1600, 1600 × 720 and 720 × 1280, at READY and in play. View position, size, cell and state hash identical |
+| Focused regression | `large_session` 8, `game_session` 12, `version_compat` 7, `golden` 4, `replay` 14: all pass. UI flow PASS, 38 checks |
+| Perf (`perf_test.tscn`, Xvfb llvmpipe, 720×1280) | large_1v7 (camera, minimap, leaderboard): 59.9 fps, frame p95/p99 16.67 ms, 0.11 % > 25 ms, max 73.1 ms (one hitch; the previous run max was 29.1 ms). Camera: 2 696 frames, 0 outside the map, lag p50 0.0 / p95 1.19 tiles. Small Arena 1v7 60.0 fps, Classic 60.0 fps; input checks pass (swipe to tick ≤ 16.3 ms). CPU p50 per frame: large 18.6 ms vs small arena 13.8 ms. Large costs about a third more CPU on this software renderer, but frame pacing is unchanged |
+
+Media: `results/phase3/media_3_4b/`. Portrait screenshots: D-pad top-left and bottom-right corners, and swipe-only top-right. Landscape screenshots: top-left and bottom-right. Also a minimap close-up at 720 × 1600.
+
+Limitations:
+- No real device run. Device frame time, readability and touch feel are deferred to 3.7.
+- The extra CPU cost of the Large Arena is measured only on a software renderer.
+- In portrait the leaderboard sits over the maze (per design §6.2) and fades out of the way only with the minimap rule.
+- CI is still blocked by billing; all results above are local runs.
