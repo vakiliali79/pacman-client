@@ -58,3 +58,35 @@ Plan: `phase5-plan.md` (approved 2026-12-05). One section per milestone. Everyth
 * `player_profile` defaults, the foreign key to `public.users`, `CHECK xp >= 0` and `ON DELETE CASCADE`.
 
 **Result:** passed locally ("versions 0..2, up -> down -> up identical, Nakama tables untouched (20), profile constraints hold"). The dev stack was then migrated from 1 to 2 with `migrate`.
+
+## 5.3 Auth hooks — done
+
+**Backend changes:**
+* New package `nakama/internal/auth` (pure functions with unit tests) and `nakama/hooks_auth.go`, registered in `InitModule`.
+* **Profile creation.** After device or Google authentication, the hook inserts the `arena.player_profile` row with `ON CONFLICT DO NOTHING`. Accounts created before this hook get their row from `profile_get` (5.4).
+* **Display names**, checked before every account update:
+  * 3–20 characters;
+  * letters of any script, digits, space, `_`, `-` and `.`, with at least one letter;
+  * no leading or trailing space and no double spaces;
+  * no zero-width or control characters;
+  * no reserved staff words (admin, moderator, system, official, nakama, support).
+  The name is accepted or refused, never rewritten.
+* **Usernames** cannot be changed by clients; players set a display name instead.
+* **Google sign-in and linking.** The ID token's `aud` must be one of `ARENA_GOOGLE_CLIENT_IDS`. When that list is empty, which is the default, Google is switched off (code 9). A token for another app is refused with code 7. Nakama does the rest of the token verification.
+* **Unlinking the last login method** is refused by Nakama itself, so no hook was needed; the integration test covers it.
+* `dev_up.sh` now generates random values only for `*_KEY`, `*_PASSWORD` and `*_SECRET` variables, so the Google list stays empty.
+
+**Tests:**
+* **Unit tests:** display-name table (19 cases), client-ID parsing, the audience check (string and array `aud`, a foreign audience, switched off, malformed tokens), reading the user ID from a token. All pass.
+* **Integration tests:** `nakama/integration/`, run by `deploy/scripts/integration_test.sh` against the dev stack, now also a CI job. All pass:
+  * the same device gives the same user, and `created` is true only the first time;
+  * a valid display name is stored, five invalid ones and a username change are refused with the expected messages;
+  * Google switched off gives "not enabled" for both linking and sign-in;
+  * unlinking the only device is refused and the account stays reachable;
+  * server-only RPCs refuse a user session and accept the http_key;
+  * the database check confirms every test account has a profile row.
+* **Google enabled.** Run once with Nakama restarted and `ARENA_GOOGLE_CLIENT_IDS` set to a test ID:
+  * a foreign audience is refused by our hook (code 7);
+  * a forged token with the right audience passes our hook and is refused by Nakama (401, code 16, "Could not authenticate Google profile.").
+
+**Not verified.** No real Google account or OAuth client was used. Nakama's container has no route to Google's key endpoint here, so it is not proven whether the code 16 came from the signature check or from the failed key fetch. Real Google linking stays "implemented, not verified" until a client ID exists (D4).

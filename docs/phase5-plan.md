@@ -1,6 +1,6 @@
 # Phase 5 — Backend foundation: plan
 
-Status: **Approved 2026-12-05 (plan and D1–D5, D5 as clarified below). In progress: 5.1–5.2 done (`phase5-report.md`).** Phase 4 is closed (build 0.4.1, `phase4-report.md`). Scope comes from `08-roadmap.md` Phase 5. The existing design is in `01-software-architecture.md` §6, `02-directory-structure.md` and the backend repo's `docs/04-database-schema.md`.
+Status: **Approved 2026-12-05 (plan and D1–D5, D5 as clarified below). In progress: 5.1–5.3 done (`phase5-report.md`).** Phase 4 is closed (build 0.4.1, `phase4-report.md`). Scope comes from `08-roadmap.md` Phase 5. The existing design is in `01-software-architecture.md` §6, `02-directory-structure.md` and the backend repo's `docs/04-database-schema.md`.
 
 **Scope (roadmap):** Nakama + PostgreSQL via compose; Go module; `arena` schema migrations; device auth + Google linking; profile RPCs; remote config & min version; client `online/` services; settings for server selection (dev/prod).
 
