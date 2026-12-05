@@ -1,0 +1,84 @@
+{
+  "bench_bot": {
+    "budget_us": 1000,
+    "controllers_us_mean": 129.6,
+    "ghosts": 8,
+    "hash_us_mean": 48.7,
+    "kind": "bot",
+    "pacs": 8,
+    "step_us_max": 2326,
+    "step_us_mean": 237.8,
+    "step_us_p50": 219,
+    "step_us_p90": 318,
+    "step_us_p99": 615,
+    "ticks": 1800,
+    "within_budget": true
+  },
+  "bench_scripted": {
+    "budget_us": 1000,
+    "controllers_us_mean": 9.1,
+    "ghosts": 8,
+    "hash_us_mean": 39.4,
+    "kind": "scripted",
+    "pacs": 8,
+    "step_us_max": 1596,
+    "step_us_mean": 180.8,
+    "step_us_p50": 171,
+    "step_us_p90": 241,
+    "step_us_p99": 348,
+    "ticks": 1800,
+    "within_budget": true
+  },
+  "determinism": {
+    "hashes": {
+      "classic_scripted": {
+        "final": "219802abcb4b1bb9",
+        "tick_chain": "de7200232ac625c9"
+      },
+      "ffa2_scripted": {
+        "final": "b0937c428e5f8783",
+        "tick_chain": "4f19162e8e740fb1"
+      },
+      "ffa4_mixed": {
+        "final": "cbf8edf43b68e918",
+        "tick_chain": "9f0ba83ab3d32918"
+      },
+      "ffa8_bots": {
+        "final": "e6c60cf2a852e98a",
+        "tick_chain": "7ed1448a81e3f241"
+      },
+      "ffa8_scripted": {
+        "final": "2661f8aa24650af5",
+        "tick_chain": "246f22756aae2107"
+      }
+    },
+    "mismatches": [],
+    "ms": 4873,
+    "pass": true
+  },
+  "device": {
+    "arch": "x86_64",
+    "cores": 4,
+    "cpu": "Intel(R) Xeon(R) Processor @ 2.10GHz",
+    "debug_build": true,
+    "engine": "4.7.2-stable (official)",
+    "model": "GenericDevice",
+    "os": "Linux",
+    "os_version": "24.04"
+  },
+  "fuzz": {
+    "failures": [],
+    "ms": 820,
+    "pass": true,
+    "seeds": 10
+  },
+  "pass": true,
+  "replay": {
+    "failed": [],
+    "ms": 7086,
+    "pass": true
+  },
+  "sim_version": 2,
+  "total_ms": 13854,
+  "within_budget": true
+}

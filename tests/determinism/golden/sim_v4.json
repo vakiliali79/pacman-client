@@ -1,0 +1,219 @@
+{
+  "arch": "x86_64",
+  "engine": "4.7.2-stable (official)",
+  "os": "Linux",
+  "scenarios": {
+    "ffa4_mixed_easy": {
+      "checkpoints": {
+        "1800": "545a2dbba58d36dd",
+        "2700": "6f4a87c2ca86bed8",
+        "3600": "43cbbb6e6e857b2f",
+        "4500": "2d02618ede3b5f4c",
+        "5400": "863388fb2c89d023",
+        "900": "9695351456b9e07c"
+      },
+      "events": 365,
+      "final": "863388fb2c89d023",
+      "inputs": 5084,
+      "level": "b2226b8df8d8e9ba",
+      "replay_bytes": 9926,
+      "scores": [
+        310,
+        780,
+        770,
+        330
+      ],
+      "tick_chain": "eba8187541e42d51",
+      "ticks_run": 5400
+    },
+    "ffa4_mixed_normal": {
+      "checkpoints": {
+        "1800": "aae7a517d829fb32",
+        "2700": "85877c82422efb0d",
+        "3600": "4a1f9f5f2e8ff01a",
+        "4500": "570a4a9139da9261",
+        "5400": "42471d1ce22923b3",
+        "900": "184efdcea8453a42"
+      },
+      "events": 386,
+      "final": "42471d1ce22923b3",
+      "inputs": 4255,
+      "level": "b2226b8df8d8e9ba",
+      "replay_bytes": 8710,
+      "scores": [
+        659,
+        810,
+        320,
+        710
+      ],
+      "tick_chain": "a631d18329f9a1e5",
+      "ticks_run": 5400
+    },
+    "ffa8_bots_hard": {
+      "checkpoints": {
+        "1800": "f4b02e13cd7ca935",
+        "2700": "a8f483210d8521ba",
+        "3600": "5b73076dcb08f18e",
+        "4500": "a49db9f1a4029028",
+        "5400": "a0e5f93012f785af",
+        "900": "50c040fe76540663"
+      },
+      "events": 555,
+      "final": "a0e5f93012f785af",
+      "inputs": 14039,
+      "level": "b2226b8df8d8e9ba",
+      "replay_bytes": 27019,
+      "scores": [
+        320,
+        290,
+        80,
+        150,
+        70,
+        1190,
+        390,
+        1022
+      ],
+      "tick_chain": "cc439e633181a12b",
+      "ticks_run": 5400
+    },
+    "large_timed4_mixed_hard": {
+      "checkpoints": {
+        "1800": "d270ce45a3503d74",
+        "2700": "8deb5315104c99a5",
+        "3600": "f6d229b26e7d0596",
+        "4500": "f099e1b31ca9aa18",
+        "5400": "53b8b68acf19d32e",
+        "900": "9c00e11596aaa867"
+      },
+      "end_reason": 1,
+      "ended": true,
+      "events": 580,
+      "final": "53b8b68acf19d32e",
+      "inputs": 4413,
+      "items_collected": [
+        51,
+        143,
+        38,
+        176
+      ],
+      "items_left": 0,
+      "level": "760855754e93546c",
+      "ranks": [
+        3,
+        1,
+        4,
+        2
+      ],
+      "replay_bytes": 9539,
+      "scores": [
+        630,
+        2056,
+        420,
+        1840
+      ],
+      "tick_chain": "099044809d3a6052",
+      "ticks_run": 5400
+    },
+    "large_timed8_bots_normal": {
+      "checkpoints": {
+        "1800": "2054433c800a707b",
+        "2700": "a60f562fa1d83a22",
+        "3600": "1671bc74ce52c087",
+        "4500": "f0bc0963c26bc58a",
+        "5400": "f457b5e35d043112",
+        "900": "4e2eedf1fd75648a"
+      },
+      "end_reason": 1,
+      "ended": true,
+      "events": 845,
+      "final": "f457b5e35d043112",
+      "inputs": 11562,
+      "items_collected": [
+        54,
+        78,
+        46,
+        50,
+        37,
+        75,
+        17,
+        51
+      ],
+      "items_left": 0,
+      "level": "760855754e93546c",
+      "ranks": [
+        2,
+        3,
+        5,
+        6,
+        7,
+        4,
+        8,
+        1
+      ],
+      "replay_bytes": 23530,
+      "scores": [
+        2971,
+        1951,
+        700,
+        540,
+        370,
+        750,
+        210,
+        4600
+      ],
+      "tick_chain": "f68e88a7293a5ae6",
+      "ticks_run": 5400
+    },
+    "timed8_bots_normal": {
+      "checkpoints": {
+        "1800": "5f366d8bcff5dd81",
+        "2700": "7bc2cfc0c6011727",
+        "3600": "60b5e239e1e839f1",
+        "4500": "2b9b2a70ab710edf",
+        "5400": "505d83a0b64c21b6",
+        "900": "809b718c16530c1a"
+      },
+      "end_reason": 1,
+      "ended": true,
+      "events": 610,
+      "final": "505d83a0b64c21b6",
+      "inputs": 12740,
+      "items_collected": [
+        22,
+        23,
+        31,
+        19,
+        17,
+        12,
+        31,
+        16
+      ],
+      "items_left": 5,
+      "level": "b2226b8df8d8e9ba",
+      "ranks": [
+        3,
+        7,
+        1,
+        4,
+        8,
+        2,
+        5,
+        6
+      ],
+      "replay_bytes": 24918,
+      "scores": [
+        1510,
+        230,
+        2186,
+        733,
+        170,
+        1681,
+        310,
+        260
+      ],
+      "tick_chain": "bef420411deecefe",
+      "ticks_run": 5400
+    }
+  },
+  "sim_version": 4
+}

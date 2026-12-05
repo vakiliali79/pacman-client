@@ -1,0 +1,43 @@
+{
+ "abort_reason": "server_dead",
+ "active_match_after_abort": {
+  "active": false
+ },
+ "active_match_rpc": {
+  "active": true,
+  "host": "127.0.0.1",
+  "match_id": "44d66eca6146790868bebe065c1e5d07",
+  "port": 7801.0,
+  "ticket": "<329 chars>"
+ },
+ "allocated_servers": [
+  "127.0.0.1:7801.0"
+ ],
+ "elapsed_ms": 16303,
+ "kill_seen_ms": 3494,
+ "kill_to_abort_notice_ms": 12939,
+ "match_id": "44d66eca6146790868bebe065c1e5d07",
+ "matched_and_playing": true,
+ "queue_to_match_ready_ms_max": 166,
+ "slots": [
+  0,
+  1,
+  2,
+  3,
+  7,
+  4,
+  5,
+  6
+ ],
+ "fleet_after_crash": [
+  [
+   "e2e-1",
+   "dead"
+  ],
+  [
+   "e2e-2",
+   "active"
+  ]
+ ],
+ "killed_port": 7801
+}

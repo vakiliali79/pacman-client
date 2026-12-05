@@ -1,0 +1,138 @@
+name: ci
+on:
+  push:
+  pull_request:
+
+env:
+  GODOT_VERSION: "4.7.2"
+
+jobs:
+  tests:
+    name: tests (${{ matrix.arch }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: x86_64
+            runner: ubuntu-24.04
+          # Native ARM64 runner: proves determinism on ARM hardware.
+          # If arm runners are unavailable for this repository, the qemu job below still runs.
+          - arch: arm64
+            runner: ubuntu-24.04-arm
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: Download Godot
+        run: |
+          curl -sSfL -o godot.zip "https://downloads.godotengine.org/?version=${GODOT_VERSION}&flavor=stable&slug=linux.${{ matrix.arch }}.zip&platform=linux.64"
+          unzip -q godot.zip && mv Godot_v${GODOT_VERSION}-stable_linux.${{ matrix.arch }} godot && chmod +x godot
+      - name: Import project
+        run: ./godot --headless --path . --import || true
+      - name: Unit + determinism tests
+        run: ./godot --headless --path . -s tests/run_tests.gd
+      - name: NPC navigation scan (all mazes and difficulties, 1 min each)
+        run: ./godot --headless --path . -s tools/ai/stuck_scan.gd -- --minutes=1
+      - name: UI flow smoke test
+        run: ./godot --headless --path . -s tools/ui/ui_flow.gd
+      - name: Performance test smoke (exit 2 = below 60 FPS on the runner, accepted)
+        run: ./godot --headless --path . res://scenes/perf_test.tscn -- --perf-seconds=2 --quit-after-perf || [ $? -eq 2 ]
+      - name: Determinism suite output
+        run: ./godot --headless --path . -s tools/determinism/run_suite.gd -- determinism_${{ matrix.arch }}.json > /dev/null
+      - uses: actions/upload-artifact@v4
+        with:
+          name: determinism-${{ matrix.arch }}
+          path: determinism_${{ matrix.arch }}.json
+
+  determinism-qemu-arm64:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install qemu + arm64 libc
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq qemu-user-static libc6-arm64-cross libstdc++6-arm64-cross
+      - name: Download Godot (x86_64 for import, arm64 for the run)
+        run: |
+          for a in x86_64 arm64; do
+            curl -sSfL -o g.zip "https://downloads.godotengine.org/?version=${GODOT_VERSION}&flavor=stable&slug=linux.$a.zip&platform=linux.64"
+            unzip -oq g.zip && mv Godot_v${GODOT_VERSION}-stable_linux.$a godot_$a
+          done
+          chmod +x godot_*
+      - run: ./godot_x86_64 --headless --path . --import || true
+      - name: Golden hashes on emulated ARM64
+        run: QEMU_LD_PREFIX=/usr/aarch64-linux-gnu qemu-aarch64-static ./godot_arm64 --headless --path . -s tests/run_tests.gd -- golden
+
+  network-smoke:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Download Godot
+        run: |
+          curl -sSfL -o godot.zip "https://downloads.godotengine.org/?version=${GODOT_VERSION}&flavor=stable&slug=linux.x86_64.zip&platform=linux.64"
+          unzip -q godot.zip && mv Godot_v${GODOT_VERSION}-stable_linux.x86_64 godot
+      - run: ./godot --headless --path . --import || true
+      - name: 8 clients over ENet and raw UDP with impairment, reconnect
+        run: |
+          for T in enet udp; do
+            ./godot --headless --path . -s src/server/server_main.gd -- --transport=$T --port=7777 > srv_$T.log 2>&1 &
+            SRV=$!
+            sleep 2
+            python3 tools/nettest/impair_proxy.py --mode udp --listen 9000 --target 7777 --delay-ms 40 --jitter-ms 10 --loss 0.01 > proxy.log 2>&1 &
+            PX=$!
+            sleep 1
+            ./godot --headless --path . -s tools/loadtest/client_swarm.gd -- --transport=$T --port=9000 --duration=20 --reconnect=1 --out=swarm_$T.json
+            kill $SRV $PX || true
+            python3 -c "import json,sys; r=json.load(open('swarm_$T.json')); print(r); sys.exit(0 if r['playing_at_end']==8 and len(r['reconnects'])==1 and r['snapshot_loss_pct']<5 else 1)"
+          done
+
+  fuzz-1000:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: Download Godot
+        run: |
+          curl -sSfL -o godot.zip "https://downloads.godotengine.org/?version=${GODOT_VERSION}&flavor=stable&slug=linux.x86_64.zip&platform=linux.64"
+          unzip -q godot.zip && mv Godot_v${GODOT_VERSION}-stable_linux.x86_64 godot
+      - run: ./godot --headless --path . --import || true
+      - name: Invariant fuzz, 1 000 seeds (10 000 before each SIM_VERSION bump)
+        run: GODOT=./godot python3 tools/fuzz/run_parallel.py --seeds 1000 --jobs 4 --out fuzz.json
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: fuzz
+          path: fuzz.json
+
+  android-apk:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - name: Godot, export templates, Android SDK
+        run: |
+          curl -sSfL -o godot.zip "https://downloads.godotengine.org/?version=${GODOT_VERSION}&flavor=stable&slug=linux.x86_64.zip&platform=linux.64"
+          unzip -q godot.zip && mv Godot_v${GODOT_VERSION}-stable_linux.x86_64 godot
+          curl -sSfL -o tpl.tpz "https://github.com/godotengine/godot/releases/download/${GODOT_VERSION}-stable/Godot_v${GODOT_VERSION}-stable_export_templates.tpz"
+          mkdir -p ~/.local/share/godot/export_templates/${GODOT_VERSION}.stable
+          unzip -q tpl.tpz && mv templates/* ~/.local/share/godot/export_templates/${GODOT_VERSION}.stable/
+          yes | $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager "platform-tools" "build-tools;35.0.1" "platforms;android-35" > /dev/null
+          keytool -genkeypair -keystore debug.keystore -storepass android -alias androiddebugkey -keypass android -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Android Debug,O=Android,C=US"
+      - name: Export debug APK
+        env:
+          GODOT_ANDROID_KEYSTORE_DEBUG_PATH: ${{ github.workspace }}/debug.keystore
+          GODOT_ANDROID_KEYSTORE_DEBUG_USER: androiddebugkey
+          GODOT_ANDROID_KEYSTORE_DEBUG_PASSWORD: android
+        run: |
+          ./godot --headless --path . --import || true
+          mkdir -p build/android
+          ./godot --headless --path . --export-debug "Android" build/android/pacman-arena-phase2-debug.apk
+          $ANDROID_HOME/build-tools/35.0.1/apksigner verify build/android/pacman-arena-phase2-debug.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: android-debug-apk
+          path: build/android/pacman-arena-phase2-debug.apk

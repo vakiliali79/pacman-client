@@ -1,0 +1,1092 @@
+{
+  "arch": "x86_64",
+  "clear_time": {
+    "drivers": "SimpleBot.with_skill(difficulty, seed * 31 + slot) for every slot",
+    "large": {
+      "2p_easy": {
+        "clear_ticks": [
+          1064,
+          1011,
+          1028,
+          1009,
+          989,
+          959,
+          994,
+          1149,
+          914,
+          1177
+        ],
+        "cleared": 10,
+        "items_left_if_not_cleared": [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "of": 10,
+        "seconds_max": 39.2,
+        "seconds_median": 33.7,
+        "seconds_min": 30.5
+      },
+      "2p_hard": {
+        "clear_ticks": [
+          1257,
+          1367,
+          1464,
+          1718,
+          1370,
+          1283,
+          1266,
+          1337,
+          1828,
+          1266
+        ],
+        "cleared": 10,
+        "items_left_if_not_cleared": [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "of": 10,
+        "seconds_max": 60.9,
+        "seconds_median": 45.6,
+        "seconds_min": 41.9
+      },
+      "2p_normal": {
+        "clear_ticks": [
+          969,
+          1078,
+          1010,
+          1162,
+          994,
+          1006,
+          965,
+          915,
+          1174,
+          1011
+        ],
+        "cleared": 10,
+        "items_left_if_not_cleared": [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "of": 10,
+        "seconds_max": 39.1,
+        "seconds_median": 33.7,
+        "seconds_min": 30.5
+      },
+      "4p_easy": {
+        "clear_ticks": [
+          673,
+          483,
+          698,
+          598,
+          633,
+          752,
+          495,
+          563,
+          711,
+          618
+        ],
+        "cleared": 10,
+        "items_left_if_not_cleared": [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "of": 10,
+        "seconds_max": 25.1,
+        "seconds_median": 21.1,
+        "seconds_min": 16.1
+      },
+      "4p_hard": {
+        "clear_ticks": [
+          629,
+          961,
+          697,
+          678,
+          701,
+          692,
+          724,
+          641,
+          985,
+          751
+        ],
+        "cleared": 10,
+        "items_left_if_not_cleared": [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "of": 10,
+        "seconds_max": 32.8,
+        "seconds_median": 23.4,
+        "seconds_min": 21.0
+      },
+      "4p_normal": {
+        "clear_ticks": [
+          561,
+          629,
+          574,
+          467,
+          639,
+          653,
+          562,
+          533,
+          590,
+          572
+        ],
+        "cleared": 10,
+        "items_left_if_not_cleared": [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "of": 10,
+        "seconds_max": 21.8,
+        "seconds_median": 19.1,
+        "seconds_min": 15.6
+      },
+      "8p_easy": {
+        "clear_ticks": [
+          358,
+          389,
+          399,
+          339,
+          367,
+          343,
+          368,
+          460,
+          361,
+          351
+        ],
+        "cleared": 10,
+        "items_left_if_not_cleared": [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "of": 10,
+        "seconds_max": 15.3,
+        "seconds_median": 12.2,
+        "seconds_min": 11.3
+      },
+      "8p_hard": {
+        "clear_ticks": [
+          407,
+          430,
+          371,
+          528,
+          442,
+          417,
+          364,
+          523,
+          410,
+          460
+        ],
+        "cleared": 10,
+        "items_left_if_not_cleared": [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "of": 10,
+        "seconds_max": 17.6,
+        "seconds_median": 14.3,
+        "seconds_min": 12.1
+      },
+      "8p_normal": {
+        "clear_ticks": [
+          376,
+          353,
+          369,
+          366,
+          367,
+          403,
+          400,
+          357,
+          384,
+          351
+        ],
+        "cleared": 10,
+        "items_left_if_not_cleared": [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "of": 10,
+        "seconds_max": 13.4,
+        "seconds_median": 12.3,
+        "seconds_min": 11.7
+      }
+    },
+    "seeds": 10,
+    "small_arena": {
+      "2p_easy": {
+        "clear_ticks": [
+          578,
+          437,
+          507,
+          658,
+          560,
+          511,
+          472,
+          487,
+          482,
+          493
+        ],
+        "cleared": 10,
+        "items_left_if_not_cleared": [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "of": 10,
+        "seconds_max": 21.9,
+        "seconds_median": 16.9,
+        "seconds_min": 14.6
+      },
+      "2p_hard": {
+        "clear_ticks": [
+          457,
+          747,
+          755,
+          872,
+          726,
+          838,
+          742,
+          646,
+          672,
+          562
+        ],
+        "cleared": 10,
+        "items_left_if_not_cleared": [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "of": 10,
+        "seconds_max": 29.1,
+        "seconds_median": 24.7,
+        "seconds_min": 15.2
+      },
+      "2p_normal": {
+        "clear_ticks": [
+          390,
+          488,
+          524,
+          551,
+          561,
+          614,
+          623,
+          1017,
+          457,
+          393
+        ],
+        "cleared": 10,
+        "items_left_if_not_cleared": [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "of": 10,
+        "seconds_max": 33.9,
+        "seconds_median": 18.4,
+        "seconds_min": 13.0
+      },
+      "4p_easy": {
+        "clear_ticks": [
+          260,
+          286,
+          263,
+          283,
+          234,
+          342,
+          322,
+          280,
+          260,
+          285
+        ],
+        "cleared": 10,
+        "items_left_if_not_cleared": [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "of": 10,
+        "seconds_max": 11.4,
+        "seconds_median": 9.4,
+        "seconds_min": 7.8
+      },
+      "4p_hard": {
+        "clear_ticks": [
+          393,
+          408,
+          392,
+          398,
+          387,
+          392,
+          403,
+          393,
+          395,
+          594
+        ],
+        "cleared": 10,
+        "items_left_if_not_cleared": [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "of": 10,
+        "seconds_max": 19.8,
+        "seconds_median": 13.2,
+        "seconds_min": 12.9
+      },
+      "4p_normal": {
+        "clear_ticks": [
+          360,
+          325,
+          327,
+          339,
+          233,
+          260,
+          245,
+          301,
+          304,
+          296
+        ],
+        "cleared": 10,
+        "items_left_if_not_cleared": [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "of": 10,
+        "seconds_max": 12.0,
+        "seconds_median": 10.1,
+        "seconds_min": 7.8
+      },
+      "8p_easy": {
+        "clear_ticks": [
+          193,
+          208,
+          166,
+          207,
+          211,
+          173,
+          171,
+          165,
+          192,
+          217
+        ],
+        "cleared": 10,
+        "items_left_if_not_cleared": [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "of": 10,
+        "seconds_max": 7.2,
+        "seconds_median": 6.4,
+        "seconds_min": 5.5
+      },
+      "8p_hard": {
+        "clear_ticks": [
+          179,
+          179,
+          179,
+          171,
+          171,
+          179,
+          179,
+          171,
+          171,
+          171
+        ],
+        "cleared": 10,
+        "items_left_if_not_cleared": [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "of": 10,
+        "seconds_max": 6.0,
+        "seconds_median": 6.0,
+        "seconds_min": 5.7
+      },
+      "8p_normal": {
+        "clear_ticks": [
+          162,
+          217,
+          195,
+          208,
+          208,
+          175,
+          202,
+          199,
+          202,
+          156
+        ],
+        "cleared": 10,
+        "items_left_if_not_cleared": [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "of": 10,
+        "seconds_max": 7.2,
+        "seconds_median": 6.7,
+        "seconds_min": 5.2
+      }
+    }
+  },
+  "engine": "4.7.2-stable (official)",
+  "map": {
+    "ascii": [
+      "#############################",
+      "#...........................#",
+      "#o##.##.##.###.###.##.##.##o#",
+      "#.##.##.##.###.###.##.##.##.#",
+      "#...........................#",
+      "#.##.##.#############.##.##.#",
+      "#.##.##.#############.##.##.#",
+      "#...........................#",
+      "####.##.##4###.###6##.##.####",
+      "####.##o##.###.###.##o##.####",
+      ".....##...............##.....",
+      "#.##.#####.#######.#####.##.#",
+      "#.##0#####.#######.#####2##.#",
+      "#............._.............#",
+      "####.##.######_######.##.####",
+      "####.##._____________.##.####",
+      "####.##.##_###-###_##.##.####",
+      "####.##.##_#__G__#_##.##.####",
+      "####....##_#G_G_G#_##....####",
+      "####.##.##_#######_##.##.####",
+      "####.##.______B______.##.####",
+      "####.##.######_######.##.####",
+      "####.##.######_######.##.####",
+      "#............._.............#",
+      "#.##3#####.#######.#####1##.#",
+      "#.##.#####.#######.#####.##.#",
+      ".....##...............##.....",
+      "####.##o##.###.###.##o##.####",
+      "####.##.##7###.###5##.##.####",
+      "#...........................#",
+      "#.##.##.#############.##.##.#",
+      "#.##.##.#############.##.##.#",
+      "#...........................#",
+      "#.##.##.##.###.###.##.##.##.#",
+      "#o##.##.##.###.###.##.##.##o#",
+      "#...........................#",
+      "#############################"
+    ],
+    "bonus_tile": [
+      14,
+      20
+    ],
+    "checksum": "760855754e93546c",
+    "dead_ends": 0,
+    "gate": [
+      14,
+      16
+    ],
+    "ghost_spawns": [
+      [
+        14,
+        17
+      ],
+      [
+        12,
+        18
+      ],
+      [
+        14,
+        18
+      ],
+      [
+        16,
+        18
+      ]
+    ],
+    "house_exit": [
+      14,
+      15
+    ],
+    "items": 408,
+    "items_within_12_spread": 0.0204081632653061,
+    "junctions": 88,
+    "min_spawn_separation": 10,
+    "open_2x2": 0,
+    "pellets": 400,
+    "power_orb_tiles": [
+      [
+        1,
+        2
+      ],
+      [
+        27,
+        2
+      ],
+      [
+        7,
+        9
+      ],
+      [
+        21,
+        9
+      ],
+      [
+        7,
+        27
+      ],
+      [
+        21,
+        27
+      ],
+      [
+        1,
+        34
+      ],
+      [
+        27,
+        34
+      ]
+    ],
+    "power_orbs": 8,
+    "quadrant_items_tl_tr_bl_br": [
+      96,
+      96,
+      96,
+      96
+    ],
+    "ref": "arena:large_v1",
+    "size": [
+      29,
+      37
+    ],
+    "spawns": [
+      {
+        "house_exit_steps": 13,
+        "items_within_12": 100,
+        "nearest_spawn_steps": 12,
+        "slot": 0,
+        "tile": [
+          4,
+          12
+        ]
+      },
+      {
+        "house_exit_steps": 19,
+        "items_within_12": 100,
+        "nearest_spawn_steps": 12,
+        "slot": 1,
+        "tile": [
+          24,
+          24
+        ]
+      },
+      {
+        "house_exit_steps": 13,
+        "items_within_12": 100,
+        "nearest_spawn_steps": 12,
+        "slot": 2,
+        "tile": [
+          24,
+          12
+        ]
+      },
+      {
+        "house_exit_steps": 19,
+        "items_within_12": 100,
+        "nearest_spawn_steps": 12,
+        "slot": 3,
+        "tile": [
+          4,
+          24
+        ]
+      },
+      {
+        "house_exit_steps": 11,
+        "items_within_12": 98,
+        "nearest_spawn_steps": 10,
+        "slot": 4,
+        "tile": [
+          10,
+          8
+        ]
+      },
+      {
+        "house_exit_steps": 23,
+        "items_within_12": 98,
+        "nearest_spawn_steps": 10,
+        "slot": 5,
+        "tile": [
+          18,
+          28
+        ]
+      },
+      {
+        "house_exit_steps": 11,
+        "items_within_12": 98,
+        "nearest_spawn_steps": 10,
+        "slot": 6,
+        "tile": [
+          18,
+          8
+        ]
+      },
+      {
+        "house_exit_steps": 23,
+        "items_within_12": 98,
+        "nearest_spawn_steps": 10,
+        "slot": 7,
+        "tile": [
+          10,
+          28
+        ]
+      }
+    ],
+    "territory_items": [
+      50.0,
+      50.0,
+      50.0,
+      50.0,
+      52.0,
+      52.0,
+      52.0,
+      52.0
+    ],
+    "territory_spread": 0.04,
+    "tunnel_rows": [
+      10,
+      26
+    ],
+    "walkable_tiles": 455
+  },
+  "phase": "3.2 Large Arena map",
+  "tile_scale": {
+    "720x1600_landscape_dpad": {
+      "camera_follows_x": false,
+      "camera_follows_y": true,
+      "camera_travel_tiles": [
+        0.0,
+        12.69
+      ],
+      "canvas": [
+        2844.0,
+        1280.0
+      ],
+      "large_map_canvas": [
+        1508.0,
+        1924.0
+      ],
+      "look_ahead_tiles": [
+        14.0,
+        11.65
+      ],
+      "play_area_canvas": [
+        2214.0,
+        1264.0
+      ],
+      "reference_cell_canvas": 52.0,
+      "reference_cell_check": true,
+      "shrink_to_fit_cell_rejected": 34.0,
+      "stretch_scale": 0.563,
+      "tile_physical_px": 29.25,
+      "visible_tiles": [
+        29.0,
+        24.31
+      ],
+      "window_px": [
+        1600,
+        720
+      ]
+    },
+    "720x1600_landscape_swipe": {
+      "camera_follows_x": false,
+      "camera_follows_y": true,
+      "camera_travel_tiles": [
+        0.0,
+        12.69
+      ],
+      "canvas": [
+        2844.0,
+        1280.0
+      ],
+      "large_map_canvas": [
+        1508.0,
+        1924.0
+      ],
+      "look_ahead_tiles": [
+        14.0,
+        11.65
+      ],
+      "play_area_canvas": [
+        2576.0,
+        1264.0
+      ],
+      "reference_cell_canvas": 52.0,
+      "reference_cell_check": true,
+      "shrink_to_fit_cell_rejected": 34.0,
+      "stretch_scale": 0.563,
+      "tile_physical_px": 29.25,
+      "visible_tiles": [
+        29.0,
+        24.31
+      ],
+      "window_px": [
+        1600,
+        720
+      ]
+    },
+    "720x1600_portrait_dpad": {
+      "camera_follows_x": true,
+      "camera_follows_y": true,
+      "camera_travel_tiles": [
+        7.67,
+        3.42
+      ],
+      "canvas": [
+        720.0,
+        1600.0
+      ],
+      "large_map_canvas": [
+        957.0,
+        1221.0
+      ],
+      "look_ahead_tiles": [
+        10.17,
+        16.29
+      ],
+      "play_area_canvas": [
+        704.0,
+        1108.0
+      ],
+      "reference_cell_canvas": 33.0,
+      "reference_cell_check": true,
+      "shrink_to_fit_cell_rejected": 24.0,
+      "stretch_scale": 1.0,
+      "tile_physical_px": 33.0,
+      "visible_tiles": [
+        21.33,
+        33.58
+      ],
+      "window_px": [
+        720,
+        1600
+      ]
+    },
+    "720x1600_portrait_swipe": {
+      "camera_follows_x": true,
+      "camera_follows_y": false,
+      "camera_travel_tiles": [
+        7.67,
+        0.0
+      ],
+      "canvas": [
+        720.0,
+        1600.0
+      ],
+      "large_map_canvas": [
+        957.0,
+        1221.0
+      ],
+      "look_ahead_tiles": [
+        10.17,
+        18.0
+      ],
+      "play_area_canvas": [
+        704.0,
+        1462.0
+      ],
+      "reference_cell_canvas": 33.0,
+      "reference_cell_check": true,
+      "shrink_to_fit_cell_rejected": 24.0,
+      "stretch_scale": 1.0,
+      "tile_physical_px": 33.0,
+      "visible_tiles": [
+        21.33,
+        37.0
+      ],
+      "window_px": [
+        720,
+        1600
+      ]
+    },
+    "xiaomi_landscape_dpad": {
+      "camera_follows_x": false,
+      "camera_follows_y": true,
+      "camera_travel_tiles": [
+        0.0,
+        12.69
+      ],
+      "canvas": [
+        2845.0,
+        1280.0
+      ],
+      "large_map_canvas": [
+        1508.0,
+        1924.0
+      ],
+      "look_ahead_tiles": [
+        14.0,
+        11.65
+      ],
+      "play_area_canvas": [
+        2215.0,
+        1264.0
+      ],
+      "reference_cell_canvas": 52.0,
+      "reference_cell_check": true,
+      "shrink_to_fit_cell_rejected": 34.0,
+      "stretch_scale": 0.953,
+      "tile_physical_px": 49.57,
+      "visible_tiles": [
+        29.0,
+        24.31
+      ],
+      "window_px": [
+        2712,
+        1220
+      ]
+    },
+    "xiaomi_landscape_swipe": {
+      "camera_follows_x": false,
+      "camera_follows_y": true,
+      "camera_travel_tiles": [
+        0.0,
+        12.69
+      ],
+      "canvas": [
+        2845.0,
+        1280.0
+      ],
+      "large_map_canvas": [
+        1508.0,
+        1924.0
+      ],
+      "look_ahead_tiles": [
+        14.0,
+        11.65
+      ],
+      "play_area_canvas": [
+        2577.0,
+        1264.0
+      ],
+      "reference_cell_canvas": 52.0,
+      "reference_cell_check": true,
+      "shrink_to_fit_cell_rejected": 34.0,
+      "stretch_scale": 0.953,
+      "tile_physical_px": 49.57,
+      "visible_tiles": [
+        29.0,
+        24.31
+      ],
+      "window_px": [
+        2712,
+        1220
+      ]
+    },
+    "xiaomi_portrait_dpad": {
+      "camera_follows_x": true,
+      "camera_follows_y": true,
+      "camera_travel_tiles": [
+        7.67,
+        3.42
+      ],
+      "canvas": [
+        720.0,
+        1600.0
+      ],
+      "large_map_canvas": [
+        957.0,
+        1221.0
+      ],
+      "look_ahead_tiles": [
+        10.17,
+        16.29
+      ],
+      "play_area_canvas": [
+        704.0,
+        1108.0
+      ],
+      "reference_cell_canvas": 33.0,
+      "reference_cell_check": true,
+      "shrink_to_fit_cell_rejected": 24.0,
+      "stretch_scale": 1.694,
+      "tile_physical_px": 55.92,
+      "visible_tiles": [
+        21.33,
+        33.58
+      ],
+      "window_px": [
+        1220,
+        2712
+      ]
+    },
+    "xiaomi_portrait_swipe": {
+      "camera_follows_x": true,
+      "camera_follows_y": false,
+      "camera_travel_tiles": [
+        7.67,
+        0.0
+      ],
+      "canvas": [
+        720.0,
+        1600.0
+      ],
+      "large_map_canvas": [
+        957.0,
+        1221.0
+      ],
+      "look_ahead_tiles": [
+        10.17,
+        18.0
+      ],
+      "play_area_canvas": [
+        704.0,
+        1462.0
+      ],
+      "reference_cell_canvas": 33.0,
+      "reference_cell_check": true,
+      "shrink_to_fit_cell_rejected": 24.0,
+      "stretch_scale": 1.694,
+      "tile_physical_px": 55.92,
+      "visible_tiles": [
+        21.33,
+        37.0
+      ],
+      "window_px": [
+        1220,
+        2712
+      ]
+    }
+  }
+}

@@ -1,0 +1,73 @@
+{
+ "server": "https://localhost",
+ "engine": "4.7.2-stable (official)",
+ "client_version": "0.5.0",
+ "steps": [
+  {
+   "step": "sign in",
+   "ok": true,
+   "detail": "state online, server https://localhost:443, min 0.5.0"
+  },
+  {
+   "step": "remote config",
+   "ok": true,
+   "detail": "sim_version 4, google_link false"
+  },
+  {
+   "step": "profile_get",
+   "ok": true,
+   "detail": "18f81aea-8276-4a0c-bf1f-67a066da5c08"
+  },
+  {
+   "step": "profile_update",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "step": "bad name refused locally",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "step": "server refusal passed on",
+   "ok": true,
+   "detail": "cosmetic is not unlocked"
+  },
+  {
+   "step": "forced refresh",
+   "ok": true,
+   "detail": "token changed: false"
+  },
+  {
+   "step": "refresh after expiry",
+   "ok": true,
+   "detail": "refreshes 2, sign-ins 1"
+  },
+  {
+   "step": "rejected session recovers",
+   "ok": true,
+   "detail": "refreshes 3"
+  },
+  {
+   "step": "restart reuses session",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "step": "sign-out then sign-in: same account",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "step": "old build refused",
+   "ok": true,
+   "detail": "client_update_required"
+  },
+  {
+   "step": "unreachable server",
+   "ok": true,
+   "detail": "HTTPRequest failed!"
+  }
+ ],
+ "failed": 0
+}

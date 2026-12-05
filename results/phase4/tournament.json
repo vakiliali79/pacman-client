@@ -1,0 +1,309 @@
+{
+ "duel": {
+  "elo": {
+   "Easy": 1258,
+   "Expert": 1624,
+   "Hard": 1619,
+   "Normal": 1499
+  },
+  "matches": 1200,
+  "mean_deaths": {
+   "Easy": 3.42,
+   "Expert": 2.13,
+   "Hard": 2.34,
+   "Normal": 2.53
+  },
+  "mean_score": {
+   "Easy": 2360,
+   "Expert": 3611,
+   "Hard": 3580,
+   "Normal": 3184
+  },
+  "pairs": {
+   "Easy_vs_Expert": {
+    "b_win_rate": 0.885,
+    "ties": 0.0,
+    "wins_a": 23.0,
+    "wins_b": 177.0
+   },
+   "Easy_vs_Hard": {
+    "b_win_rate": 0.91,
+    "ties": 0.0,
+    "wins_a": 18.0,
+    "wins_b": 182.0
+   },
+   "Easy_vs_Normal": {
+    "b_win_rate": 0.785,
+    "ties": 0.0,
+    "wins_a": 43.0,
+    "wins_b": 157.0
+   },
+   "Hard_vs_Expert": {
+    "b_win_rate": 0.495,
+    "ties": 0.0,
+    "wins_a": 101.0,
+    "wins_b": 99.0
+   },
+   "Normal_vs_Expert": {
+    "b_win_rate": 0.685,
+    "ties": 3.0,
+    "wins_a": 60.0,
+    "wins_b": 137.0
+   },
+   "Normal_vs_Hard": {
+    "b_win_rate": 0.63,
+    "ties": 1.0,
+    "wins_a": 73.0,
+    "wins_b": 126.0
+   }
+  },
+  "per_match": {}
+ },
+ "ghosts": {
+  "kills_per_bot_minute_equal": {
+   "tier_0": 0.321,
+   "tier_1": 0.338,
+   "tier_2": 0.333
+  },
+  "kills_per_bot_minute_preset": {
+   "tier_0": 0.292,
+   "tier_1": 0.338,
+   "tier_2": 0.646
+  },
+  "matches": 360.0
+ },
+ "ladder": {
+  "elo": {
+   "Easy": 1364,
+   "Expert": 1578,
+   "Hard": 1560,
+   "Normal": 1497
+  },
+  "matches": 1000,
+  "mean_deaths": {
+   "Easy": 2.65,
+   "Expert": 1.35,
+   "Hard": 1.37,
+   "Normal": 1.49
+  },
+  "mean_score": {
+   "Easy": 1170,
+   "Expert": 1741,
+   "Hard": 1654,
+   "Normal": 1466
+  },
+  "pairs": {
+   "Easy_vs_Expert": {
+    "b_win_rate": 0.771,
+    "ties": 4.0,
+    "wins_a": 225.0,
+    "wins_b": 771.0
+   },
+   "Easy_vs_Hard": {
+    "b_win_rate": 0.74,
+    "ties": 0.0,
+    "wins_a": 260.0,
+    "wins_b": 740.0
+   },
+   "Easy_vs_Normal": {
+    "b_win_rate": 0.697,
+    "ties": 3.0,
+    "wins_a": 300.0,
+    "wins_b": 697.0
+   },
+   "Hard_vs_Expert": {
+    "b_win_rate": 0.517,
+    "ties": 3.0,
+    "wins_a": 480.0,
+    "wins_b": 517.0
+   },
+   "Normal_vs_Expert": {
+    "b_win_rate": 0.619,
+    "ties": 6.0,
+    "wins_a": 375.0,
+    "wins_b": 619.0
+   },
+   "Normal_vs_Hard": {
+    "b_win_rate": 0.596,
+    "ties": 6.0,
+    "wins_a": 398.0,
+    "wins_b": 596.0
+   }
+  },
+  "per_match": {
+   "Easy": {
+    "decision_modes": {
+     "Bonus": 0.001,
+     "Flee": 0.002,
+     "Forage": 0.123,
+     "Hunt": 0.0,
+     "Power": 0.005,
+     "Recover": 0.0,
+     "Roam": 0.87
+    },
+    "ghosts": 0.19,
+    "pellets": 96.3,
+    "rivals": 0.1
+   },
+   "Expert": {
+    "decision_modes": {
+     "Bonus": 0.005,
+     "Flee": 0.0,
+     "Forage": 0.117,
+     "Hunt": 0.042,
+     "Power": 0.01,
+     "Recover": 0.0,
+     "Roam": 0.825
+    },
+    "ghosts": 1.52,
+    "pellets": 100.1,
+    "rivals": 0.34
+   },
+   "Hard": {
+    "decision_modes": {
+     "Bonus": 0.004,
+     "Flee": 0.002,
+     "Forage": 0.126,
+     "Hunt": 0.028,
+     "Power": 0.008,
+     "Recover": 0.0,
+     "Roam": 0.832
+    },
+    "ghosts": 1.17,
+    "pellets": 102.9,
+    "rivals": 0.37
+   },
+   "Normal": {
+    "decision_modes": {
+     "Bonus": 0.003,
+     "Flee": 0.007,
+     "Forage": 0.13,
+     "Hunt": 0.017,
+     "Power": 0.006,
+     "Recover": 0.0,
+     "Roam": 0.836
+    },
+    "ghosts": 0.99,
+    "pellets": 100.7,
+    "rivals": 0.16
+   }
+  }
+ },
+ "ladder_small": {
+  "elo": {
+   "Easy": 1461,
+   "Expert": 1602,
+   "Hard": 1441,
+   "Normal": 1496
+  },
+  "matches": 200,
+  "mean_deaths": {
+   "Easy": 0.52,
+   "Expert": 0.29,
+   "Hard": 0.31,
+   "Normal": 0.29
+  },
+  "mean_score": {
+   "Easy": 544,
+   "Expert": 682,
+   "Hard": 538,
+   "Normal": 586
+  },
+  "pairs": {
+   "Easy_vs_Expert": {
+    "b_win_rate": 0.715,
+    "ties": 4.0,
+    "wins_a": 53.0,
+    "wins_b": 143.0
+   },
+   "Easy_vs_Hard": {
+    "b_win_rate": 0.46,
+    "ties": 4.0,
+    "wins_a": 104.0,
+    "wins_b": 92.0
+   },
+   "Easy_vs_Normal": {
+    "b_win_rate": 0.51,
+    "ties": 3.0,
+    "wins_a": 95.0,
+    "wins_b": 102.0
+   },
+   "Hard_vs_Expert": {
+    "b_win_rate": 0.71,
+    "ties": 1.0,
+    "wins_a": 57.0,
+    "wins_b": 142.0
+   },
+   "Normal_vs_Expert": {
+    "b_win_rate": 0.61,
+    "ties": 3.0,
+    "wins_a": 75.0,
+    "wins_b": 122.0
+   },
+   "Normal_vs_Hard": {
+    "b_win_rate": 0.415,
+    "ties": 1.0,
+    "wins_a": 116.0,
+    "wins_b": 83.0
+   }
+  },
+  "per_match": {
+   "Easy": {
+    "decision_modes": {
+     "Bonus": 0.009,
+     "Flee": 0.006,
+     "Forage": 0.669,
+     "Hunt": 0.0,
+     "Power": 0.021,
+     "Recover": 0.0,
+     "Roam": 0.296
+    },
+    "ghosts": 0.12,
+    "pellets": 44.6,
+    "rivals": 0.02
+   },
+   "Expert": {
+    "decision_modes": {
+     "Bonus": 0.063,
+     "Flee": 0.004,
+     "Forage": 0.598,
+     "Hunt": 0.088,
+     "Power": 0.015,
+     "Recover": 0.0,
+     "Roam": 0.232
+    },
+    "ghosts": 0.58,
+    "pellets": 44.6,
+    "rivals": 0.01
+   },
+   "Hard": {
+    "decision_modes": {
+     "Bonus": 0.059,
+     "Flee": 0.008,
+     "Forage": 0.572,
+     "Hunt": 0.086,
+     "Power": 0.016,
+     "Recover": 0.0,
+     "Roam": 0.259
+    },
+    "ghosts": 0.25,
+    "pellets": 39.0,
+    "rivals": 0.01
+   },
+   "Normal": {
+    "decision_modes": {
+     "Bonus": 0.067,
+     "Flee": 0.013,
+     "Forage": 0.558,
+     "Hunt": 0.044,
+     "Power": 0.015,
+     "Recover": 0.0,
+     "Roam": 0.303
+    },
+    "ghosts": 0.11,
+    "pellets": 43.8,
+    "rivals": 0.0
+   }
+  }
+ }
+}

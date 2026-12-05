@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Development HTTP build only ("Android Dev HTTP" preset). Plain HTTP is
+     allowed to the development server's IP and nowhere else; every other
+     destination stays HTTPS-only. Production builds do not use this file. -->
+<network-security-config>
+    <base-config cleartextTrafficPermitted="false" />
+    <domain-config cleartextTrafficPermitted="true">
+        <domain includeSubdomains="false">193.5.44.49</domain>
+    </domain-config>
+</network-security-config>

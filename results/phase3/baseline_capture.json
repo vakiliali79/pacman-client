@@ -1,0 +1,366 @@
+{
+  "all_ok": true,
+  "arch": "x86_64",
+  "code": "0.2.2-phase2, SIM_VERSION 2",
+  "engine": "4.7.2-stable (official)",
+  "golden": {
+    "all_match": true,
+    "count": 5,
+    "file": "res://tests/determinism/golden/sim_v2.json",
+    "scenarios": {
+      "classic_scripted": {
+        "differs": [],
+        "final": "219802abcb4b1bb9",
+        "level": "b2226b8df8d8e9ba",
+        "matches_golden": true,
+        "tick_chain": "de7200232ac625c9",
+        "ticks_run": 766
+      },
+      "ffa2_scripted": {
+        "differs": [],
+        "final": "b0937c428e5f8783",
+        "level": "b2226b8df8d8e9ba",
+        "matches_golden": true,
+        "tick_chain": "4f19162e8e740fb1",
+        "ticks_run": 5400
+      },
+      "ffa4_mixed": {
+        "differs": [],
+        "final": "cbf8edf43b68e918",
+        "level": "b2226b8df8d8e9ba",
+        "matches_golden": true,
+        "tick_chain": "9f0ba83ab3d32918",
+        "ticks_run": 5400
+      },
+      "ffa8_bots": {
+        "differs": [],
+        "final": "e6c60cf2a852e98a",
+        "level": "b2226b8df8d8e9ba",
+        "matches_golden": true,
+        "tick_chain": "7ed1448a81e3f241",
+        "ticks_run": 5400
+      },
+      "ffa8_scripted": {
+        "differs": [],
+        "final": "2661f8aa24650af5",
+        "level": "b2226b8df8d8e9ba",
+        "matches_golden": true,
+        "tick_chain": "246f22756aae2107",
+        "ticks_run": 5400
+      }
+    }
+  },
+  "levels": {
+    "classic:v1": {
+      "checksum": "21b7445c9eb48466",
+      "items": 178,
+      "pac_spawns": 4,
+      "size": "21x24"
+    },
+    "classic_maze_b": {
+      "checksum": "d79b26dae62b94bc"
+    },
+    "small_arena_ref": "test:arena_8p",
+    "test:arena_8p": {
+      "checksum": "b2226b8df8d8e9ba",
+      "items": 176,
+      "pac_spawns": 8,
+      "size": "21x19"
+    },
+    "test:arena_small": {
+      "checksum": "5beaf231354aeeb4",
+      "items": 176,
+      "pac_spawns": 4,
+      "size": "21x19"
+    },
+    "test:open_arena": {
+      "checksum": "a231e9f717de95e3",
+      "items": 66,
+      "pac_spawns": 2,
+      "size": "21x7"
+    }
+  },
+  "phase": "3.0 baseline freeze",
+  "reference_runs": {
+    "classic_4p_normal_bots": {
+      "checkpoints": {
+        "1800": "d8e003fad2ea9da7",
+        "2700": "894542f578cb8c1f",
+        "3600": "5237c498fd0322a5",
+        "4500": "9d16487e297f99cc",
+        "5400": "9b06411a08c8400f",
+        "900": "d4e103d26cf1f959"
+      },
+      "config": {
+        "difficulty": "Normal",
+        "drivers": "SimpleBot.with_skill (game bots)",
+        "expected_ticks": 5400,
+        "level_ref": "classic:v1",
+        "mode": 0,
+        "pacs": 4,
+        "seed": 3101
+      },
+      "end_reason": 0,
+      "ended": false,
+      "events": 3197,
+      "final": "9b06411a08c8400f",
+      "meets_expectation": true,
+      "placements": [
+        3,
+        0,
+        2,
+        1
+      ],
+      "scores": [
+        136005,
+        9206,
+        128807,
+        142805
+      ],
+      "tick_chain": "b087da3856a04308",
+      "ticks_run": 5400
+    },
+    "small_arena_8p_normal_bots": {
+      "checkpoints": {},
+      "config": {
+        "difficulty": "Normal",
+        "drivers": "SimpleBot.with_skill (game bots)",
+        "expected_ticks": "natural end (maze emptied)",
+        "level_ref": "test:arena_8p",
+        "mode": 1,
+        "pacs": 8,
+        "seed": 3102
+      },
+      "end_reason": 2,
+      "ended": true,
+      "events": 193,
+      "final": "e4e93bb0c8733689",
+      "meets_expectation": true,
+      "placements": [
+        0,
+        2,
+        1,
+        6,
+        3,
+        7,
+        4,
+        5
+      ],
+      "scores": [
+        1771,
+        1303,
+        1572,
+        280,
+        140,
+        130,
+        320,
+        230
+      ],
+      "tick_chain": "b2418a436317c3a4",
+      "ticks_run": 182
+    },
+    "small_arena_8p_normal_scripted": {
+      "checkpoints": {
+        "1800": "0bd9ffa34e20df25",
+        "2700": "a795e27606754d9e",
+        "3600": "5062711b94e8a466",
+        "4500": "e686635d08bc51f2",
+        "5400": "212bc3d505dabb89",
+        "900": "4a0a0f5f5baf9820"
+      },
+      "config": {
+        "difficulty": "Normal",
+        "drivers": "ScriptedController",
+        "expected_ticks": 5400,
+        "level_ref": "test:arena_8p",
+        "mode": 1,
+        "pacs": 8,
+        "seed": 3102
+      },
+      "end_reason": 0,
+      "ended": false,
+      "events": 560,
+      "final": "212bc3d505dabb89",
+      "meets_expectation": true,
+      "placements": [
+        7,
+        5,
+        4,
+        6,
+        2,
+        0,
+        3,
+        1
+      ],
+      "scores": [
+        30,
+        10,
+        310,
+        30,
+        660,
+        850,
+        530,
+        930
+      ],
+      "tick_chain": "f41284d752cc1096",
+      "ticks_run": 5400
+    }
+  },
+  "replay_fixtures": {
+    "all_ok": true,
+    "dir": "res://tests/fixtures/replays",
+    "files": {
+      "classic_normal_3rivals_s3301.parp": {
+        "bytes": 11268,
+        "exists": true,
+        "final_tick": 5400,
+        "level_ref": "classic:v1",
+        "rerecorded_identical": true,
+        "scores": [
+          112873,
+          4290,
+          123695,
+          116483
+        ],
+        "sha256": "0b6e3f9462cc28d081549319b7f0ddba00c1a6dce7eafd4957db4d450aa3f21e",
+        "sim_version": 2,
+        "verify_error": "",
+        "verify_ok": true
+      },
+      "small_arena_normal_1v7_s3302.parp": {
+        "bytes": 1092,
+        "exists": true,
+        "final_tick": 167,
+        "level_ref": "test:arena_8p",
+        "rerecorded_identical": true,
+        "scores": [
+          190,
+          150,
+          170,
+          1500,
+          200,
+          1392,
+          330,
+          170
+        ],
+        "sha256": "38a685f386ff5de7ac58d89cde94e9491a4fca6e11bdfbcceb493bcd3d98cb83",
+        "sim_version": 2,
+        "verify_error": "",
+        "verify_ok": true
+      }
+    }
+  },
+  "small_arena_bot_matches": {
+    "easy": {
+      "checkpoints": {},
+      "config": {
+        "autopilot": true,
+        "level_ref": "test:arena_8p",
+        "seed": 3200,
+        "setup": "GameSetup.arena(Easy, 7)"
+      },
+      "end_reason": 2,
+      "ended": true,
+      "events": 182,
+      "final": "b3b6d878c96691da",
+      "game_over": true,
+      "human_rank": 4,
+      "placements": [
+        1,
+        4,
+        2,
+        0,
+        7,
+        6,
+        5,
+        3
+      ],
+      "scores": [
+        260,
+        450,
+        360,
+        60,
+        420,
+        80,
+        180,
+        210
+      ],
+      "tick_chain": "439d604ad559d9b8",
+      "ticks_run": 166
+    },
+    "hard": {
+      "checkpoints": {},
+      "config": {
+        "autopilot": true,
+        "level_ref": "test:arena_8p",
+        "seed": 3202,
+        "setup": "GameSetup.arena(Hard, 7)"
+      },
+      "end_reason": 2,
+      "ended": true,
+      "events": 194,
+      "final": "89824fbee1f2f1cd",
+      "game_over": true,
+      "human_rank": 2,
+      "placements": [
+        1,
+        0,
+        2,
+        7,
+        6,
+        5,
+        3,
+        4
+      ],
+      "scores": [
+        620,
+        1425,
+        480,
+        110,
+        100,
+        150,
+        320,
+        340
+      ],
+      "tick_chain": "4e7bd2938f1ab9d2",
+      "ticks_run": 179
+    },
+    "normal": {
+      "checkpoints": {},
+      "config": {
+        "autopilot": true,
+        "level_ref": "test:arena_8p",
+        "seed": 3201,
+        "setup": "GameSetup.arena(Normal, 7)"
+      },
+      "end_reason": 2,
+      "ended": true,
+      "events": 196,
+      "final": "b745ba79c17623e9",
+      "game_over": true,
+      "human_rank": 1,
+      "placements": [
+        0,
+        1,
+        2,
+        4,
+        6,
+        3,
+        5,
+        7
+      ],
+      "scores": [
+        1506,
+        1318,
+        1161,
+        270,
+        370,
+        200,
+        310,
+        200
+      ],
+      "tick_chain": "60ae28a10e37607b",
+      "ticks_run": 222
+    }
+  }
+}

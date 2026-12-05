@@ -1,0 +1,145 @@
+{
+ "bench_bot": {
+  "budget_us": 1000,
+  "controllers_us_mean": 1509.1,
+  "ghosts": 8,
+  "hash_us_mean": 307.3,
+  "kind": "bot",
+  "pacs": 8,
+  "step_us_max": 5176,
+  "step_us_mean": 2154.4,
+  "step_us_p50": 2074,
+  "step_us_p90": 2868,
+  "step_us_p99": 3530,
+  "ticks": 1800,
+  "within_budget": false
+ },
+ "bench_scripted": {
+  "budget_us": 1000,
+  "controllers_us_mean": 90.1,
+  "ghosts": 8,
+  "hash_us_mean": 333.2,
+  "kind": "scripted",
+  "pacs": 8,
+  "step_us_max": 5127,
+  "step_us_mean": 1953.7,
+  "step_us_p50": 1860,
+  "step_us_p90": 2688,
+  "step_us_p99": 3608,
+  "ticks": 1800,
+  "within_budget": false
+ },
+ "determinism": {
+  "hashes": {
+   "classic_scripted": {
+    "final": "219802abcb4b1bb9",
+    "tick_chain": "de7200232ac625c9"
+   },
+   "ffa2_scripted": {
+    "final": "b0937c428e5f8783",
+    "tick_chain": "4f19162e8e740fb1"
+   },
+   "ffa4_mixed": {
+    "final": "cbf8edf43b68e918",
+    "tick_chain": "9f0ba83ab3d32918"
+   },
+   "ffa4_mixed_easy": {
+    "final": "863388fb2c89d023",
+    "tick_chain": "eba8187541e42d51"
+   },
+   "ffa4_mixed_normal": {
+    "final": "42471d1ce22923b3",
+    "tick_chain": "a631d18329f9a1e5"
+   },
+   "ffa8_bots": {
+    "final": "e6c60cf2a852e98a",
+    "tick_chain": "7ed1448a81e3f241"
+   },
+   "ffa8_bots_hard": {
+    "final": "0374d69608fe4d77",
+    "tick_chain": "1ebcbc1ce5c7de23"
+   },
+   "ffa8_scripted": {
+    "final": "2661f8aa24650af5",
+    "tick_chain": "246f22756aae2107"
+   },
+   "large_timed2_scripted": {
+    "final": "56a87b57eb5426d0",
+    "tick_chain": "6d8515e75b32d9ba"
+   },
+   "large_timed4_mixed": {
+    "final": "b60f78605152e4ac",
+    "tick_chain": "6753ae911cbe0289"
+   },
+   "large_timed4_mixed_hard": {
+    "final": "372bd9bdcf299ac2",
+    "tick_chain": "2af877866b7b34b8"
+   },
+   "large_timed8_bots": {
+    "final": "92eeb4b938210133",
+    "tick_chain": "2f4fa6df93302518"
+   },
+   "large_timed8_bots_normal": {
+    "final": "f457b5e35d043112",
+    "tick_chain": "f68e88a7293a5ae6"
+   },
+   "large_timed8_scripted": {
+    "final": "f31bfb4510f34d7c",
+    "tick_chain": "ce4432c2c468ff7d"
+   },
+   "timed2_bots_emptied": {
+    "final": "ba29d7160d47744c",
+    "tick_chain": "a2746b95f2c112e9"
+   },
+   "timed2_scripted": {
+    "final": "b933fa526fff95eb",
+    "tick_chain": "62260be954dd0b46"
+   },
+   "timed4_mixed": {
+    "final": "fc1e477b15c967c1",
+    "tick_chain": "764a8452f4e03ddf"
+   },
+   "timed8_bots": {
+    "final": "57b96bdc02493f46",
+    "tick_chain": "592c34be1654f441"
+   },
+   "timed8_bots_normal": {
+    "final": "505d83a0b64c21b6",
+    "tick_chain": "bef420411deecefe"
+   },
+   "timed8_scripted": {
+    "final": "e6e50b5cad41863d",
+    "tick_chain": "445c652e846a2fa6"
+   }
+  },
+  "mismatches": [],
+  "ms": 462931,
+  "pass": true
+ },
+ "device": {
+  "arch": "arm64",
+  "cores": 4,
+  "cpu": "ARMv8 Processor rev 0 (v8l)",
+  "debug_build": true,
+  "engine": "4.7.2-stable (official)",
+  "model": "GenericDevice",
+  "os": "Linux",
+  "os_version": "24.04"
+ },
+ "fuzz": {
+  "failures": [],
+  "ms": 21279,
+  "pass": true,
+  "seeds": 20
+ },
+ "pass": true,
+ "replay": {
+  "failed": [],
+  "ms": 506814,
+  "pass": true
+ },
+ "sim_version": 4,
+ "total_ms": 1002049,
+ "within_budget": false,
+ "note": "qemu-user ARM64, Linux debug template, exported 0.4.0 pack; timings are emulated and not performance data"
+}

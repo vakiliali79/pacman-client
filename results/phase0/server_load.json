@@ -1,0 +1,135 @@
+[
+ {
+  "matches": 0,
+  "players": 0,
+  "server": {
+   "cpu_pct_one_core": 1.27,
+   "rss_mb": 101.1,
+   "peak_rss_mb": 101.1
+  },
+  "server_tick_all_us_p99": 4,
+  "server_tick_all_us_max": 14,
+  "sim_step_us_avg": 0,
+  "server_matches_seen": 0,
+  "server_wire_sent_Bps": null,
+  "clients_playing": 0,
+  "client_input_to_ack_p99_ms_worst": null,
+  "client_snapshot_loss_pct_worst": null,
+  "client_down_Bps_wire": null,
+  "client_up_Bps_wire": null
+ },
+ {
+  "matches": 1,
+  "players": 8,
+  "server": {
+   "cpu_pct_one_core": 2.5,
+   "rss_mb": 101.5,
+   "peak_rss_mb": 101.5
+  },
+  "server_tick_all_us_p99": 794,
+  "server_tick_all_us_max": 2564,
+  "sim_step_us_avg": 210,
+  "server_matches_seen": 1,
+  "server_wire_sent_Bps": null,
+  "clients_playing": 8,
+  "client_input_to_ack_p99_ms_worst": 61.99,
+  "client_snapshot_loss_pct_worst": 0.08,
+  "client_down_Bps_wire": 3471,
+  "client_up_Bps_wire": 440
+ },
+ {
+  "matches": 8,
+  "players": 64,
+  "server": {
+   "cpu_pct_one_core": 7.66,
+   "rss_mb": 101.5,
+   "peak_rss_mb": 101.5
+  },
+  "server_tick_all_us_p99": 4955,
+  "server_tick_all_us_max": 11461,
+  "sim_step_us_avg": 167,
+  "server_matches_seen": 8,
+  "server_wire_sent_Bps": null,
+  "clients_playing": 64,
+  "client_input_to_ack_p99_ms_worst": 41.79,
+  "client_snapshot_loss_pct_worst": 0.0,
+  "client_down_Bps_wire": 3469,
+  "client_up_Bps_wire": 444
+ },
+ {
+  "matches": 16,
+  "players": 128,
+  "server": {
+   "cpu_pct_one_core": 13.6,
+   "rss_mb": 101.5,
+   "peak_rss_mb": 101.5
+  },
+  "server_tick_all_us_p99": 4563,
+  "server_tick_all_us_max": 9904,
+  "sim_step_us_avg": 169,
+  "server_matches_seen": 16,
+  "server_wire_sent_Bps": null,
+  "clients_playing": 128,
+  "client_input_to_ack_p99_ms_worst": 62.62,
+  "client_snapshot_loss_pct_worst": 0.54,
+  "client_down_Bps_wire": 3462,
+  "client_up_Bps_wire": 445
+ },
+ {
+  "matches": 32,
+  "players": 256,
+  "server": {
+   "cpu_pct_one_core": 24.75,
+   "rss_mb": 101.5,
+   "peak_rss_mb": 101.5
+  },
+  "server_tick_all_us_p99": 8293,
+  "server_tick_all_us_max": 8782,
+  "sim_step_us_avg": 161,
+  "server_matches_seen": 32,
+  "server_wire_sent_Bps": null,
+  "clients_playing": 256,
+  "client_input_to_ack_p99_ms_worst": 68.89,
+  "client_snapshot_loss_pct_worst": 0.0,
+  "client_down_Bps_wire": 3465,
+  "client_up_Bps_wire": 451
+ },
+ {
+  "matches": 64,
+  "players": 512,
+  "server": {
+   "cpu_pct_one_core": 52.12,
+   "rss_mb": 101.4,
+   "peak_rss_mb": 101.4
+  },
+  "server_tick_all_us_p99": 29403,
+  "server_tick_all_us_max": 37411,
+  "sim_step_us_avg": 167,
+  "server_matches_seen": 64,
+  "server_wire_sent_Bps": null,
+  "clients_playing": 512,
+  "client_input_to_ack_p99_ms_worst": 580.07,
+  "client_snapshot_loss_pct_worst": 9.05,
+  "client_down_Bps_wire": 3380,
+  "client_up_Bps_wire": 468
+ },
+ {
+  "matches": 128,
+  "players": 1024,
+  "server": {
+   "cpu_pct_one_core": 49.72,
+   "rss_mb": 101.5,
+   "peak_rss_mb": 101.5
+  },
+  "server_tick_all_us_p99": 18426,
+  "server_tick_all_us_max": 19836,
+  "sim_step_us_avg": 159,
+  "server_matches_seen": 65,
+  "server_wire_sent_Bps": null,
+  "clients_playing": 512,
+  "client_input_to_ack_p99_ms_worst": 14171.65,
+  "client_snapshot_loss_pct_worst": 9.33,
+  "client_down_Bps_wire": 3301,
+  "client_up_Bps_wire": 474
+ }
+]

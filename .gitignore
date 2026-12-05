@@ -1,0 +1,6 @@
+.godot/
+/build/
+/results/tmp/
+*.tmp
+export_credentials.cfg
+/android/
