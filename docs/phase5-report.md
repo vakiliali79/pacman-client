@@ -238,3 +238,45 @@ Plan: `phase5-plan.md` (approved 2026-12-05). One section per milestone. Everyth
 * SHA-256 `33ec075bb24acf63e57f91b3b8df1c7aef7073734ed910e459dc62bb7823a8ab`.
 
 It has not been installed on a phone. That happens in 5.8 against the dev VPS (D5).
+
+## 5.8 Verification — done, except the phone run (open)
+
+**Development VPS kit (D5)**, in the backend repo:
+* `deploy/docker-compose.devvps.yml` and `deploy/Caddyfile.devvps`. Caddy serves 80 and 443 with a Let's Encrypt certificate and proxies the Nakama API (HTTP and WebSocket). The plain Nakama API port is not published, the console is on 127.0.0.1 only, and PostgreSQL stays internal.
+* `dev_up.sh devvps` starts it.
+* `deploy/devvps.md` covers set-up, the firewall (22, 80 and 443 only), the exposure checks, the console over an SSH tunnel, and a 9-step phone checklist for APK 0.5.0.
+* It was tested in the build container with `ARENA_DOMAIN=localhost`, where Caddy uses its local CA instead of Let's Encrypt:
+  * from the machine's outward address only 80 and 443 answered; 7350, 7351 and 5432 were closed;
+  * HTTP → HTTPS gave 308, and HSTS was set;
+  * the **Go integration tests (12) passed over HTTPS** with certificate verification;
+  * the **Godot client check (13/13) passed over HTTPS** with the engine's TLS, trusting the local CA through a temporary `override.cfg` (`results/phase5/online_check_5_8_https.json`).
+
+**Final checks**, run once on the final code:
+
+| Check | Result |
+|-------|--------|
+| Go `vet` (plus the integration tag) and `go test -race` (6 packages) | Pass |
+| Migration test (0..2, up → down → up, schema diff, constraints) | Pass |
+| API integration tests (plain HTTP in 5.6, then HTTPS through Caddy) | 12/12 |
+| Godot client against the stack (HTTP in 5.6, then HTTPS) | 13/13 each |
+| Full client suite | 212 passed, 0 failed (4 min 55 s) |
+| APK 0.5.0 | Built and signed (5.7) |
+
+**Exit criteria (roadmap Phase 5):**
+
+| Criterion | Status | Evidence |
+|-----------|--------|----------|
+| Client signs in | Met (local stack, HTTP and HTTPS, headless and desktop UI) | `online_check`, `ui_capture`, 5.6–5.8 |
+| Edits profile | Met | Same; integration tests in 5.4 |
+| Survives token refresh | Met: forced refresh, refresh after a simulated 3-hour clock jump, a rejected session recovered, app restart, refresh tokens that outlive sessions | 5.4, 5.6, 5.8 |
+| Go unit tests in CI | Job defined (`go`); passes locally. **Not run on GitHub**: Actions is blocked by billing | `.github/workflows/ci.yml` |
+| Migration up/down test in CI | Job defined (`migrations`, plus `integration`); passes locally. **Not run on GitHub** (billing) | Same |
+| Real Android connectivity (D5) | **Open**: needs the development VPS, which only the user can provide. The kit and checklist are ready | `deploy/devvps.md` |
+
+**Not verified:**
+* Google linking with a real Google account (D4, switched off);
+* the APK on a phone;
+* WebSocket traffic through Caddy (no socket feature exists before Phase 6);
+* the GitHub CI jobs.
+
+**Phase 5 status: implementation complete; the phase stays open** until the phone checklist has been run against a development VPS.

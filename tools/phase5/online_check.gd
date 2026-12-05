@@ -5,6 +5,13 @@ extends SceneTree
 ##   pacman-backend/deploy/scripts/dev_up.sh
 ##   godot --headless -s tools/phase5/online_check.gd -- [--url=http://127.0.0.1:7350] [--out=FILE]
 ##
+## A test certificate authority (e.g. Caddy's local CA for https://localhost)
+## must be trusted at engine start: put
+##   [network]
+##   tls/certificate_bundle_override="/path/root.crt"
+## in a temporary override.cfg next to project.godot. A real dev VPS uses
+## Let's Encrypt, which the engine's bundle already trusts.
+##
 ## Uses a fresh storage folder under user:// for each run. Exit code 0 when
 ## every step passes.
 
