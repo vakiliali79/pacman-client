@@ -1,6 +1,10 @@
 # Phase 4 report: Advanced Enemy and Player AI
 
-**Status: open.** Waiting for review of the 4.7b tuning and for the real-device performance run (below).
+**Status: open.** The 4.7b tuning has been reviewed. Waiting for the user's 0.4.1 Performance Test report from their Android phone.
+
+Accepted revised criteria (user decision, 4.7b review), measured against `tournament_4_7b.json`:
+- Small Arena: Easy lowest, Expert highest; Normal and Hard tied within 75 Elo. Easy is lowest (1427). Normal and Hard differ by 59 Elo, so they count as tied. Expert is highest by mean score (681 vs 631 / 610 / 547), but **ties Normal on Elo (1544 = 1544)**.
+- Ghost tiers: Hard is at least 15% more lethal than Easy and Normal at equal speeds. Measured 0.408 vs 0.342 / 0.333: **met** (+19% / +23%). Lethality rises with difficulty at each preset's speeds: 0.26 < 0.33 < 0.70, **met**.
 
 Plan and per-step notes: `docs/phase4-plan.md`. Decisions: P1, P2, P3, P5 and P6 approved; P4 rejected (Classic keeps its ghost AI and gameplay in every version); P7 deferred (no procedural levels or new modes).
 
