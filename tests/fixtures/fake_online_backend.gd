@@ -13,6 +13,7 @@ var now := 1_800_000_000
 var reachable := true
 var min_version := "0.5.0"
 var config_min_version := "0.5.0"
+var latest_version := "0.5.1"
 var revoked := {} # token -> true
 var accounts := {} # device id -> user id
 var profiles := {} # user id -> Dictionary
@@ -72,7 +73,7 @@ func rpc(token: String, _refresh_token: String, id: String, payload: String) -> 
 	var uid := str(c.uid)
 	match id:
 		"config_get":
-			return _ok({"min_client_version": config_min_version, "latest_client_version": "0.5.1",
+			return _ok({"min_client_version": config_min_version, "latest_client_version": latest_version,
 					"update_url": "", "features": features, "message": "", "sim_version": 4, "server_time": now})
 		"profile_get":
 			return _ok(_profile(uid))

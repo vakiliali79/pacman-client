@@ -12,12 +12,12 @@ const MODE_TITLES := {"classic": "Classic", "arena": "Arena", "large_arena": "La
 const TEXTS := {
 	"ach_first_run": "First Steps", "ach_first_run_desc": "Finish a verified game",
 	"ach_runs_50": "Regular", "ach_runs_50_desc": "Finish 50 verified games",
-	"ach_classic_10k": "High Voltage", "ach_classic_10k_desc": "Score 10,000 in one Classic game",
+	"ach_classic_10k": "High Voltage", "ach_classic_10k_desc": "Score 10 000 in one Classic game",
 	"ach_classic_level_5": "Deep Runner", "ach_classic_level_5_desc": "Reach level 5 in Classic",
 	"ach_arena_win": "Arena Champion", "ach_arena_win_desc": "Win an Arena match against 3 or more opponents",
 	"ach_large_arena_win": "Grand Champion", "ach_large_arena_win_desc": "Win a Large Arena match against 3 or more opponents",
 	"ach_ghosts_100": "Hunter", "ach_ghosts_100_desc": "Catch 100 enemies",
-	"ach_pellets_5000": "Collector", "ach_pellets_5000_desc": "Collect 5,000 items",
+	"ach_pellets_5000": "Collector", "ach_pellets_5000_desc": "Collect 5 000 items",
 }
 
 var service: NakamaService

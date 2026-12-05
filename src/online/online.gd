@@ -74,7 +74,14 @@ static func social(tree: SceneTree) -> SocialService:
 static func account(tree: SceneTree) -> AccountService:
 	var s := service(tree)
 	if not s.has_meta("account_service"):
-		s.set_meta("account_service", AccountService.new(s, runs(tree)))
+		var a := AccountService.new(s, runs(tree))
+		s.set_meta("account_service", a)
+		# another account now: forget what was shown for the old one
+		a.account_changed.connect(func() -> void:
+			progress(tree).progress = {}
+			social(tree).friends = []
+			profile(tree).profile = {}
+			s.run(profile(tree).fetch))
 	return s.get_meta("account_service")
 
 

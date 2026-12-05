@@ -1,0 +1,101 @@
+{
+  "failed": 0,
+  "steps": [
+    {
+      "detail": "online",
+      "ok": true,
+      "step": "sign in"
+    },
+    {
+      "detail": "{ \"account_transfer\": true, \"friends\": true, \"google_link\": false, \"progression\": true }",
+      "ok": true,
+      "step": "feature switches"
+    },
+    {
+      "detail": "2 of 3 eligible",
+      "ok": true,
+      "step": "games queued"
+    },
+    {
+      "detail": "[\"pending\", \"pending\"]",
+      "ok": true,
+      "step": "uploaded"
+    },
+    {
+      "detail": "",
+      "ok": true,
+      "step": "forged replay accepted for verification"
+    },
+    {
+      "detail": "3071 ms",
+      "ok": true,
+      "step": "verifier worker ran"
+    },
+    {
+      "detail": "[\"large_arena:verified(+21)\", \"classic:verified(+61)\"]",
+      "ok": true,
+      "step": "games verified"
+    },
+    {
+      "detail": "{ \"run_id\": \"7ac5f7ed-d3e1-4a91-b884-effed0defefd\", \"status\": \"rejected\", \"reason\": \"bot_mismatch\", \"xp_awarded\": 0.0, \"mode\": \"arena\" }",
+      "ok": true,
+      "step": "forged replay rejected"
+    },
+    {
+      "detail": "xp 82.0 level 1.0 (sum of verdicts 82)",
+      "ok": true,
+      "step": "XP and level from the verdicts"
+    },
+    {
+      "detail": "[\"arena\", \"classic\", \"large_arena\"]",
+      "ok": true,
+      "step": "stats per mode"
+    },
+    {
+      "detail": "",
+      "ok": true,
+      "step": "achievement unlocked"
+    },
+    {
+      "detail": "S4X…, 600 s",
+      "ok": true,
+      "step": "transfer code"
+    },
+    {
+      "detail": "",
+      "ok": true,
+      "step": "second device claims the account"
+    },
+    {
+      "detail": "xp 82.0",
+      "ok": true,
+      "step": "progress on the second device"
+    },
+    {
+      "detail": "",
+      "ok": true,
+      "step": "second device after an app restart"
+    },
+    {
+      "detail": "",
+      "ok": true,
+      "step": "friend invite"
+    },
+    {
+      "detail": "1.0",
+      "ok": true,
+      "step": "friend accepted, profile visible"
+    },
+    {
+      "detail": "",
+      "ok": true,
+      "step": "account deleted, new empty account"
+    },
+    {
+      "detail": "0",
+      "ok": true,
+      "step": "deleted account gone from friends"
+    }
+  ],
+  "url": "http://127.0.0.1:7350"
+}

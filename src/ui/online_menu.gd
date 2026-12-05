@@ -47,7 +47,9 @@ static func google_link_available(s: NakamaService) -> bool:
 
 ## Builds the profile screen into `root`. `back` returns to the menu.
 ## Returns the controls tests need: {name, save, google, message}.
-static func build_profile(root: Control, s: NakamaService, p: ProfileService, back: Callable) -> Dictionary:
+## `links` (Phase 7): optional Callables "progress", "friends", "account" that
+## open those screens; each button appears only if the server offers it.
+static func build_profile(root: Control, s: NakamaService, p: ProfileService, back: Callable, links: Dictionary = {}) -> Dictionary:
 	root.add_child(UiTheme.label("ONLINE PROFILE", 56, Palette.ACCENT))
 	var status := UiTheme.label(status_text(s, p), 26, status_color(s))
 	root.add_child(status)
@@ -98,6 +100,13 @@ static func build_profile(root: Control, s: NakamaService, p: ProfileService, ba
 		status.text = status_text(s, p))
 	root.add_child(save)
 	root.add_child(message)
+
+	for item in [["progress", "progression", "Progress & achievements"], ["friends", "friends", "Friends"],
+			["account", "account_transfer", "Account & devices"]]:
+		if links.has(item[0]) and s.config.feature(item[1]):
+			var b := UiTheme.button(item[2], links[item[0]], 86)
+			ui[item[0]] = b
+			root.add_child(b)
 
 	var google := UiTheme.button("Link Google account", func() -> void: pass, 80)
 	google.disabled = not google_link_available(s)

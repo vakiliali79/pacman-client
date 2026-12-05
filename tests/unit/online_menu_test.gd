@@ -23,6 +23,7 @@ func _cleanup(s: NakamaService, root: Control) -> void:
 func test_profile_screen_online() -> void:
 	finished = false
 	var fake := FakeOnlineBackend.new()
+	fake.latest_version = "99.0.0"  # newer than any build (the hint compares with the project version)
 	var s := _service(fake)
 	await s.start()
 	var p := ProfileService.new(s)
@@ -39,7 +40,7 @@ func test_profile_screen_online() -> void:
 	ui.save.pressed.emit()
 	check_eq(ui.message.text, "Saved", "saved")
 	check_eq(fake.profiles[s.user_id].display_name, "Ghost Runner", "sent to the server")
-	check(root.get_children().any(func(c: Node) -> bool: return c is Label and c.text.contains("0.5.1")), "update hint shown (latest 0.5.1)")
+	check(root.get_children().any(func(c: Node) -> bool: return c is Label and c.text.contains("99.0.0")), "update hint shown (latest 99.0.0)")
 	_cleanup(s, root)
 	finished = true
 
