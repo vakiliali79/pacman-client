@@ -90,3 +90,28 @@ Plan: `phase5-plan.md` (approved 2026-12-05). One section per milestone. Everyth
   * a forged token with the right audience passes our hook and is refused by Nakama (401, code 16, "Could not authenticate Google profile.").
 
 **Not verified.** No real Google account or OAuth client was used. Nakama's container has no route to Google's key endpoint here, so it is not proven whether the code 16 came from the signature check or from the failed key fetch. Real Google linking stays "implemented, not verified" until a client ID exists (D4).
+
+## 5.4 Profile RPCs — done
+
+**Backend changes:**
+* New package `nakama/internal/profile` (validation and queries) and `nakama/rpc_profile.go`. Both RPCs refuse calls without a user session.
+* **`profile_get`** creates the arena row if it is missing (for accounts made before 5.3). It returns the profile with the username and display name from Nakama's account.
+* **`profile_update`** takes optional `display_name`, `equipped_skin`, `equipped_trail`, `country` and `settings`:
+  * the request is at most 4 KB;
+  * unknown fields are refused, so a client cannot set `xp`, `account_level` or `unlocked_cosmetics`;
+  * the country must be two capital letters, and `""` clears it;
+  * settings must be a JSON object of at most 2 KB and 32 keys; it replaces the stored one;
+  * the skin or trail must be the default or already unlocked. This is checked with the row locked (`FOR UPDATE`) inside the same transaction that writes it.
+* **Display name.** It is validated with the 5.3 rules before anything is written, then saved through Nakama's `AccountUpdateId`, never by SQL on Nakama's tables. Nakama's account and our table cannot share one transaction. Validation runs before either write, so only an internal failure between the two writes could leave one changed without the other.
+
+**Tests:**
+* **Unit tests:** 24 `profile_update` payload cases (server-owned fields, trailing data, sizes, country shapes, null settings) and the cosmetics ownership rule. All pass.
+* **Integration tests:** 10 tests in all with 5.3's, all passing.
+  * New accounts get the expected defaults.
+  * An update is returned and then read back by `profile_get`.
+  * A name-only update keeps the other fields.
+  * A country can be cleared.
+  * Nine refused payloads give code 3 with the expected message. The profile is unchanged afterwards, including a mixed `{country, locked skin}` request.
+  * Both RPCs refuse the http_key (no user) and unauthenticated calls.
+  * **Session refresh:** the refresh token gives a working session token, and a garbage refresh token is refused. This is the server half of the "survives token refresh" exit criterion. The client half is 5.6.
+* **One-off check:** after a profile row was deleted, `profile_get` recreated it.
