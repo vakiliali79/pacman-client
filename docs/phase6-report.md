@@ -17,7 +17,7 @@
 |---|-------------|-------|
 | 1 | Player artwork and states: the "Volt" drone (tinted per player slot). Move (6-frame fin sweep and thruster), idle (bob, no flame), power (rotating aura with a flicker warning), shielded (blink), bite pulse, death (8-frame shatter) | `actors_layer.gd`, `player_*`, `power_aura_*` |
 | 2 | Four distinct enemies: Spiker, Prism, Orbiter, Hexer. Each has a 6-frame loop, frightened and flash variants, a gaze eye, bob in the house, and eyes only when eaten | `enemy_*`, `eye_*` |
-| 3 | Sprite sheets and atlases:<br>• one 1024 × 384 actor atlas (81 frames, mipmapped), frame map generated as GDScript (`atlas_frames.gd`);<br>• a 32 px pellet sprite for the pellet MultiMesh;<br>• a D-pad sheet | `assets/sprites`, `assets/ui/dpad.png` |
+| 3 | Sprite sheets and atlases:<br>• one 1024 × 384 actor atlas (94 frames, mipmapped), frame map generated as GDScript (`atlas_frames.gd`);<br>• a 32 px pellet sprite for the pellet MultiMesh;<br>• a D-pad sheet | `assets/sprites`, `assets/ui/dpad.png` |
 | 4 | Environment tileset and maze:<br>• floor variants, enemy-house pad, tinted wall interior, energy gate;<br>• neon walls with a hot core and a soft halo;<br>• per-level colour themes (blue, purple, magenta, cyan) | `assets/env/env.png`, `maze_layer.gd`, `game_view.gd` |
 | 5 | Collectibles: glowing pellet, power orb (6 frames with a halo), 8 bonus gems with a glint | `items_layer.gd` |
 | 6 | Main menu:<br>• pre-rendered neon arena backdrop;<br>• drifting light motes;<br>• neon wordmark;<br>• chase lane (drone and the four enemies) | `menu_backdrop.gd`, `main_menu.gd` |
