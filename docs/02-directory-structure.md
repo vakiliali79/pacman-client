@@ -64,6 +64,10 @@ pacman-client/
 │   │   ├── matchmaking_service.gd
 │   │   ├── profile_service.gd, leaderboard_service.gd, replay_upload_service.gd
 │   │   └── reconnect_service.gd    # persisted active-match record
+│   │                               # Phase 5.6 as built: online.gd (entry point, server choice), nakama_service.gd,
+│   │                               # nakama_backend.gd / online_backend.gd, profile_service.gd, remote_config.gd,
+│   │                               # server_profile.gd, session_token.gd, client_version.gd; Nakama client vendored
+│   │                               # in addons/com.heroiclabs.nakama (VENDORED.md)
 │   │
 │   ├── server/                     # Arena Server only (excluded from Android export)
 │   │   ├── server_main.gd          # entry when OS.has_feature("dedicated_server")

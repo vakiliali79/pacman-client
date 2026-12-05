@@ -53,6 +53,8 @@ func _initialize() -> void:
 				var ts := Time.get_ticks_usec()
 				var errors_before := errors.count
 				inst.call(name)
+				if not inst.finished:
+					inst.failures.append("test suspended (await) before it finished")
 				if errors.count > errors_before:
 					inst.failures.append("%d runtime error(s), last: %s" % [errors.count - errors_before, errors.last])
 				var ms := (Time.get_ticks_usec() - ts) / 1000.0

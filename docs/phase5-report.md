@@ -149,3 +149,62 @@ Plan: `phase5-plan.md` (approved 2026-12-05). One section per milestone. Everyth
   * 0.4.1 and a missing version refused at refresh;
   * 0.5.0 and 0.5.0-phase5 accepted.
   The earlier tests now send `client_version`.
+
+## 5.6 Client `online/` services — done
+
+**D2 result: the official addon is used.**
+* I checked the Nakama Godot addon at commit `6dc7b39` (master after release 3.4.0) on Godot 4.7.2:
+  * all 27 scripts load with no errors or warnings;
+  * device sign-in with session variables, an RPC call, session refresh and the server's `client_update_required` refusal all worked against the local stack.
+* It is vendored under `addons/com.heroiclabs.nakama`. Satori and the C# helpers are left out, and no file was modified. `VENDORED.md` records the source, commit, license (Apache-2.0) and the check.
+* Our code reaches it only through `NakamaBackend`. The addon's own automatic refresh is off, because it would refresh without `client_version`, which the server requires.
+
+**Client files (`src/online/`):**
+* `online.gd`: the entry point, deliberately not an autoload, because the server export must be able to leave `src/online/` out. It also stores the server choice in `user://online/settings.cfg`.
+* `nakama_service.gd`: the service itself. States: offline, signing in, online, update required, unavailable, disabled.
+  * Device sign-in uses a random device ID kept in `user://online/device.cfg`, not a hardware ID.
+  * Session and refresh tokens are stored per server URL, so servers never share a session.
+  * A stored session is reused. A token that expires within 5 minutes is refreshed. If the refresh token is unusable, the service signs in again with the same device, which gives the same account.
+  * A rejected session is refreshed and the call retried exactly once.
+  * Only one sign-in or refresh runs at a time.
+  * A 30-second timer refreshes ahead of expiry while online and retries while unavailable.
+  * The version gate applies both to the server's refusal and to the remote config's `min_client_version`.
+* `online_backend.gd` (interface) and `nakama_backend.gd`.
+* `profile_service.gd`: fetch and update. Display names are checked locally first for instant feedback. ASCII is checked exactly; other scripts are accepted except invisible and control characters, and the server's Unicode rules are final.
+* `remote_config.gd`, `server_profile.gd`:
+  * dev = `127.0.0.1:7350`;
+  * prod = not configured in Phase 5, so online is disabled there;
+  * custom URL = debug builds only.
+* `session_token.gd`.
+
+**Backend fix found by this check.** The refresh token expired after 1 hour (Nakama's default), before the 2-hour session token. `config/nakama.yml` now sets `refresh_token_expiry_sec: 2592000` (30 days). An integration test now checks that the refresh token outlives the session token.
+
+**Tests:**
+* **Headless, fake server** (`tests/fixtures/fake_online_backend.gd`, `online_service_test`, 11/11):
+  * sign-in, then the stored session reused after a restart;
+  * refresh inside the margin and after hours asleep;
+  * a revoked session: one refresh and one retry; a revoked refresh token: device sign-in, same account;
+  * an expired refresh token is not sent;
+  * update required, both from the server and from the remote config, with nothing sent afterwards;
+  * unreachable, then recovered;
+  * disabled without a server;
+  * profile fetch and update, a local refusal and the server's refusal;
+  * the display-name table shared with the Go tests;
+  * URL parsing, token claims and remote-config parsing.
+* **Test runner change.** `TestCase.finished` lets a test that uses `await` fail if it suspends, because the runner does not wait for coroutines.
+* **Real stack** (`tools/phase5/online_check.gd`, 13/13, `results/phase5/online_check_5_6.json`):
+  * sign-in and the remote config (sim version 4, `google_link` off);
+  * `profile_get` and `profile_update`, plus the local and server refusals;
+  * **forced refresh**;
+  * **refresh after a simulated 3-hour clock jump**;
+  * a corrupted token recovered;
+  * an app restart reusing the session with no sign-in or refresh;
+  * sign-out then sign-in returns the same account;
+  * a 0.4.1 build refused (`client_update_required`);
+  * an unreachable server reported as unavailable.
+* **Full client suite:** 208 passed, 0 failed (4 min 54 s). Classic, the Arena modes and the goldens are unchanged.
+
+**Notes:**
+* Tokens are stored in plain text in the app's private storage (`user://`).
+* Reinstalling the app creates a new device ID and so a new account until Google linking exists (D4).
+* The Linux server export preset does not yet apply the documented exclusions (`src/ui/`, `src/online/`, `addons/`). That belongs to Phase 6's server work. Nothing on the server side references the online classes.
