@@ -5,6 +5,7 @@ extends RefCounted
 ## player sees the reason at once; the server checks again.
 
 signal changed(profile: Dictionary)
+signal failed(message: String)
 
 var service: NakamaService
 var profile := {}
@@ -33,7 +34,9 @@ func _take(r: Dictionary) -> Dictionary:
 		profile = r.data
 		changed.emit(profile)
 		return {"ok": true, "message": ""}
-	return {"ok": false, "message": str(r.get("message", "error"))}
+	var msg := str(r.get("message", "error"))
+	failed.emit(msg)
+	return {"ok": false, "message": msg}
 
 
 ## Same rules as the server (pacman-backend internal/auth). "" = valid.

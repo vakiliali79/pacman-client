@@ -208,3 +208,33 @@ Plan: `phase5-plan.md` (approved 2026-12-05). One section per milestone. Everyth
 * Tokens are stored in plain text in the app's private storage (`user://`).
 * Reinstalling the app creates a new device ID and so a new account until Google linking exists (D4).
 * The Linux server export preset does not yet apply the documented exclusions (`src/ui/`, `src/online/`, `addons/`). That belongs to Phase 6's server work. Nothing on the server side references the online classes.
+
+## 5.7 UI & server selection — done
+
+**Client changes:**
+* **Main menu.** A new "Online profile" button and a status line under the menu, for example "Online as Maze Fox", "Online: server unavailable" or "Update required to play online".
+  * Sign-in starts in the background when the menu opens; offline modes never wait for it.
+  * The waiting runs on the persistent service node (`start_then`, `run`). Menus only listen to its signals, so a menu that closes mid-sign-in leaves no coroutine behind.
+* **Online profile screen** (`src/ui/online_menu.gd`):
+  * when online: level, XP, account, the display name field with Save (local check first, then the server's answer), and "Link Google account (not available yet)", disabled;
+  * when unavailable: the server and the reason, plus Retry;
+  * when the build is too old: an update message, an Update button if the config has an `update_url`, and a note that offline modes still work.
+* **Google button (D4).** It is enabled only when the server's `google_link` switch is on **and** the build has a Google client ID (`arena/online/google_client_id`). Neither exists in Phase 5.
+* **Settings → Online server:** Development (`127.0.0.1:7350`), Production (not configured, so online is off) and, in debug builds only, Custom URL. Changing the server restarts the online service.
+* **Android:** the APK does not allow cleartext HTTP (the Android 9+ default), so a phone needs an `https://` server. This matches D5: the dev VPS will serve the API over TLS. Settings shows this hint when an `http://` server is chosen on Android.
+* **APK permission:** INTERNET is now on (it was off).
+
+**Tests:**
+* `online_menu_test` (4/4): online screen, local name refusal then a save that reaches the server, the update hint, the disabled Google button, the update-required and unavailable screens, and "flag without a client ID stays disabled". With `online_service_test`: 15/15.
+* **Desktop run** against the local stack: the real main menu under Xvfb with OpenGL, driven by `tools/phase5/ui_capture.gd`.
+  * The client signed in, opened the profile, saved "Maze Fox" (read back from the server) and showed the server setting.
+  * Screenshots are in `results/phase5/media_5_7/`.
+  * The only engine error in that run was the container's missing audio device.
+
+**APK:** `pacman-arena-0.5.0-phase5.apk` (debug).
+* version 0.5.0, code 10;
+* permissions INTERNET and VIBRATE;
+* `apksigner verify`: OK;
+* SHA-256 `33ec075bb24acf63e57f91b3b8df1c7aef7073734ed910e459dc62bb7823a8ab`.
+
+It has not been installed on a phone. That happens in 5.8 against the dev VPS (D5).

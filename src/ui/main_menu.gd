@@ -1,6 +1,6 @@
 extends Control
-## Main menu: Classic, Arena vs AI, settings, performance test and device
-## tests. Menus run in low-processor mode (redraw only on change) to save
+## Main menu: Classic, Arena vs AI, online profile, settings, performance
+## test and device tests. Menus run in low-processor mode (redraw only on change) to save
 ## battery.
 ##
 ## Command line (desktop / qemu exports):
@@ -14,6 +14,10 @@ var _root := VBoxContainer.new()
 ## Arena setup labels that follow the choices (player count, rule summary).
 var arena_players: Label
 var arena_rules: Label
+## Online status line on the main screen (Phase 5.7); null elsewhere.
+var online_status: Label
+var _online_screen_open := false
+var _online_loading := false
 
 
 func _ready() -> void:
@@ -48,9 +52,69 @@ func _ready() -> void:
 		get_tree().change_scene_to_file.call_deferred("res://scenes/perf_test.tscn")
 		return
 	_show_main()
+	_start_online()
+
+
+## Signs in in the background; offline play never waits for it. The menu
+## only listens to the service's signals (disconnected when it is freed).
+func _start_online() -> void:
+	var s := Online.service(get_tree())
+	var p := Online.profile(get_tree())
+	if not s.state_changed.is_connected(_on_online_state):
+		s.state_changed.connect(_on_online_state)
+		p.changed.connect(_on_profile_loaded)
+		p.failed.connect(_on_profile_failed)
+	Online.ensure_started(get_tree())
+	_update_online_status()
+
+
+func _on_online_state(_state: int) -> void:
+	_update_online_status()
+	if _online_screen_open:
+		_show_online()
+
+
+## Rebuilds the profile screen only when it was waiting for the profile, so
+## a save does not wipe the "Saved" message.
+func _on_profile_loaded(_profile: Dictionary) -> void:
+	_update_online_status()
+	if _online_screen_open and _online_loading:
+		_show_online()
+
+
+func _on_profile_failed(message: String) -> void:
+	if _online_screen_open and _online_loading:
+		_clear()
+		_root.add_child(UiTheme.label("ONLINE PROFILE", 56, Palette.ACCENT))
+		_root.add_child(UiTheme.label("Could not load the profile:\n" + message, 24, Palette.ACCENT))
+		_root.add_child(UiTheme.button("Back", _back, 80))
+
+
+func _update_online_status() -> void:
+	if is_instance_valid(online_status):
+		var s := Online.service(get_tree())
+		online_status.text = OnlineMenu.status_text(s, Online.profile(get_tree()))
+		online_status.add_theme_color_override("font_color", OnlineMenu.status_color(s))
+
+
+## Rebuilt when the service state or the profile changes while it is open.
+func _show_online() -> void:
+	_clear()
+	var s := Online.service(get_tree())
+	var p := Online.profile(get_tree())
+	_online_screen_open = true
+	_online_loading = s.is_online() and p.profile.is_empty()
+	if _online_loading:
+		_root.add_child(UiTheme.label("ONLINE PROFILE", 56, Palette.ACCENT))
+		_root.add_child(UiTheme.label("Loading...", 26, Palette.TEXT_DIM))
+		_root.add_child(UiTheme.button("Back", _back, 80))
+		s.run(p.fetch) # no start(): that would change the state and rebuild this screen
+		return
+	OnlineMenu.build_profile(_root, s, p, _back)
 
 
 func _clear() -> void:
+	_online_screen_open = false
 	for c in _root.get_children():
 		c.queue_free()
 
@@ -68,6 +132,7 @@ func _show_main() -> void:
 	_title()
 	_root.add_child(UiTheme.button("Classic", _show_classic, 110))
 	_root.add_child(UiTheme.button("Arena vs AI", _show_arena, 110))
+	_root.add_child(UiTheme.button("Online profile", _show_online, 90))
 	_root.add_child(UiTheme.button("Settings", _show_settings))
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 16)
@@ -80,6 +145,9 @@ func _show_main() -> void:
 	var best := GameSettings.best_for(GameSetup.classic(GameSettings.difficulty))
 	if best > 0:
 		_root.add_child(UiTheme.label("Best (Classic, %s): %s" % [Difficulty.NAMES[GameSettings.difficulty], Hud._fmt(best)], 24, Palette.GOLD))
+	online_status = UiTheme.label("", 22, Palette.TEXT_DIM)
+	_root.add_child(online_status)
+	_update_online_status()
 
 
 func _show_classic() -> void:
@@ -140,6 +208,9 @@ func _show_settings() -> void:
 	_root.add_child(UiTheme.choice("Screen rotation", ["Portrait", "Auto"], int(GameSettings.auto_rotate), func(i: int) -> void:
 		GameSettings.auto_rotate = i == 1
 		GameSettings.apply_orientation()))
+	OnlineMenu.build_server_settings(_root, func() -> void:
+		Online.reset(get_tree())
+		_start_online())
 	_root.add_child(UiTheme.button("Back", _back, 80))
 
 

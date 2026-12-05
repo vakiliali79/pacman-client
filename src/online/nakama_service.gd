@@ -100,6 +100,20 @@ func start() -> int:
 	return state
 
 
+## start(), then `after` when online (e.g. the profile fetch). The service
+## node outlives menu screens, so callers do not await this.
+func start_then(after: Callable) -> void:
+	await start()
+	if is_online() and after.is_valid():
+		await after.call()
+
+
+## Runs `job` (a coroutine such as ProfileService.fetch) on this node, which
+## outlives menu screens, so the screen that asked does not await it.
+func run(job: Callable) -> void:
+	await job.call()
+
+
 ## Calls a server RPC with a valid session. `payload` is sent as JSON.
 ## The result is the backend's Dictionary; `data` holds the decoded payload.
 func call_rpc(id: String, payload: Dictionary = {}) -> Dictionary:

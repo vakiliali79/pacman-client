@@ -32,6 +32,15 @@ static func profile(tree: SceneTree) -> ProfileService:
 	return s.get_meta("profile_service")
 
 
+## Starts the sign-in and the profile fetch in the background, unless they
+## already ran or are running. Screens follow `state_changed` and
+## ProfileService.changed; nothing waits on this.
+static func ensure_started(tree: SceneTree) -> void:
+	var s := service(tree)
+	if s.state in [NakamaService.State.OFFLINE, NakamaService.State.UNAVAILABLE]:
+		s.start_then(profile(tree).fetch)
+
+
 ## Replaces the service after the server choice changed (5.7 Settings).
 static func reset(tree: SceneTree) -> void:
 	var existing := tree.root.get_node_or_null(NODE_NAME)
