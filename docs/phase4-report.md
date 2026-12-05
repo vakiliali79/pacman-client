@@ -1,5 +1,7 @@
 # Phase 4 report: Advanced Enemy and Player AI
 
+**Status: open.** Waiting for review of the 4.7b tuning and for the real-device performance run (below).
+
 Plan and per-step notes: `docs/phase4-plan.md`. Decisions: P1, P2, P3, P5 and P6 approved; P4 rejected (Classic keeps its ghost AI and gameplay in every version); P7 deferred (no procedural levels or new modes).
 
 ## What was built
@@ -50,7 +52,67 @@ Simulation plus bots averages under 1 ms per tick on this host. Before the 4.8 s
 - Device test runner: now checks the v4 golden and the v4 replay round trips. x86_64 from source: PASS. ARM64 (exported 0.4.0 pack, Linux template, qemu-user): **PASS**. Determinism matches the v2, v3 and v4 golden files, all replays verify, and 20 fuzz seeds are clean (`results/phase4/exported_pack_arm64_qemu.json`). Its "budget exceeded" timing comes from the emulated CPU and is not performance data. This is not a run on Android or Bionic.
 - Media: `results/phase4/media_4_8/` (real game scene, Large Arena 1 + 7, Normal UtilityBot opponents; includes a Charged frame showing relative fright).
 
-## Android build 0.4.0
+
+## 4.7b Focused tuning iteration (after review)
+
+One iteration, as requested. Bots run outside the simulation. The only simulation change is tier 2 (Hard) ghosts in v4 Arena: the v4 golden changed for the two Hard scenarios only, deliberately, and was re-frozen with 0.4.1. Classic, v2 and v3 are untouched; their golden files are unchanged.
+
+### What changed
+- **Expert and Hard play better, without new rules:**
+  - **Route valuing (`routes`):** a goal is worth the pellets collected on the way to it, so the bot sweeps full corridors instead of hopping between single pellets. This replaces `clusters`.
+  - **Orb control (`orb_control`, timed matches only):** orbs are worth more. In a 3-minute match, taking an orb takes a ghost chain and denies it to the rivals, and the detour is cheap. Hard +75, Expert +175.
+  - **Race awareness (`race_aware`):** in Small Arena, which ends when the maze is empty, time is pellets. Orbs keep their base value, and the bot only takes quick hunts (a reserve of 100 charge ticks).
+  - **Expert only:**
+    - Chain-aware hunting: the next ghost is worth its chain points.
+    - A ghost within 6 tiles outranks an orb.
+    - Its lookahead goes from 40 to 18 tiles. With route valuing, a long lookahead sent it after distant pellet trails and it missed ghosts.
+  - **Hard and Expert:** a fleeing ghost is chased only if the speed difference closes the gap before the charge ends.
+  - **Rejected after measuring:**
+    - Orb "baiting" (taking an orb when ghosts are near): Expert dropped to 68.5% against Normal.
+    - A bigger hunting weight: it cost more pellets than it gained in ghosts.
+- **Tier 2 ghosts (diagnosis and fix):**
+  - Pacs are faster than ghosts (330 vs 300 at Normal), so chasing from behind never kills. Against these bots, nearly every death happened while the bot was boxed in and fleeing.
+  - A pac hunted by two or more ghosts died 3–4× as often per tick as one hunted by a single ghost. But the old pincer sent helpers to the pac's next junctions without checking that they could get there first.
+  - Now each helper takes a distinct junction within 10 tiles of the pac, away from the chaser. It prefers one it reaches *before* the pac at the real speeds, the tightest such one; otherwise the one it is least late for.
+  - Up to 3 ghosts may share a pac before the spread cost applies.
+  - During scatter, tier 2 keeps hunting a pac within 12 tiles (tiers 0–1: 6).
+  - Tried and dropped: blocking the junction the pac is heading for first (no gain).
+
+### Before → after (same harness and seeds; `results/phase4/tournament.json` → `tournament_4_7b.json`)
+
+| Measure | Before | After | Target |
+|---|---|---|---|
+| Duel: Expert beats Normal | 68.5 % | **81.0 %** | ≥ 80 %: **met** |
+| Duel Elo E / N / H / X | 1258 / 1499 / 1619 / 1624 | 1229 / 1433 / 1577 / 1761 | ordered: **met** (Expert beats Hard 84 %) |
+| Large ladder Elo E / N / H / X (1 000 → 400 seeds) | 1364 / 1497 / 1560 / 1578 | 1284 / 1455 / 1617 / 1644 | ordered: **met** (Hard vs Expert 49 / 51) |
+| Small Arena ladder Elo E / N / H / X (200 → 400 seeds) | 1461 / 1496 / 1441 / 1602 | 1427 / 1544 / 1485 / 1544 | ordered: **not met** |
+| Small Arena mean score E / N / H / X | 544 / 586 / 538 / 682 | 547 / 631 / 610 / 681 | — |
+| Ghost kills per bot-minute, equal speeds, tiers 0 / 1 / 2 | 0.32 / 0.34 / 0.33 | 0.34 / 0.33 / **0.41** | tier 2 hardest: **met** (+22 %); tier 0 ≈ tier 1 |
+| Same, presets' speeds | 0.29 / 0.34 / 0.65 | 0.26 / 0.33 / 0.70 | — |
+
+Checks on the final code:
+- Stuck scan `--utility`: 0 episodes in 29 configs.
+- Focused fuzz: 300 seeds on the Large map, every tier, 0 violations.
+- Affected tests pass: bots, ghost AI, golden, relative fright, arena, large, session, server, replay, fuzz. UI flow: 69 checks.
+
+### What is still not met, and proposed revised targets
+- **Small Arena ordering.** Easy is lowest and Expert is joint highest, but Hard (1485) trails Normal (1544), which ties Expert. That match is a short race (about 45 pellets each) with four bots sharing one pellet pool. The pairwise results swing with seat interactions: changing *one* bot's profile moved other pairs by up to 0.2 in 160-seed samples. Easy, which never hunts, eats the most pellets (47 vs 40–43). **Proposed target:** on Small Arena, Easy lowest and Expert highest by mean score and Elo. Normal and Hard count as a statistical tie when they are within 75 Elo. On mean score the current order E < H < N < X is met, apart from that tie.
+- **Tier 0 vs tier 1 at equal speeds.** Both are about 0.33 kills per bot-minute against UtilityBots. Tier 1's distinctions are path steering and multiplayer target spreading. Against these bots it does not kill more on its own, but it does against the reference bot (9.8 vs 8.7 per minute, 4.4). Making tier 1 trap like tier 2 would erase the difference between Normal and Hard. **Proposed target:** tier 2 is at least 15% more lethal than tiers 0 and 1 at equal speeds (measured: +22%). At the presets' speeds, kills rise strictly with the tier (measured: 0.26 < 0.33 < 0.70).
+
+### Real-device test (to be run on the phone; nothing here is phone data)
+The 0.4.1 performance test (main menu → Performance test, or `tools/android/run_perf_test.sh`) adds **`large_1v7_expert_full`**: Large Arena, 7 Expert bots, Hard ghosts, a full 180 s match. It reports:
+- FPS and frame p50, p95, p99 and max, and frames over 25 ms;
+- simulation, AI and total time per tick (average and p99);
+- memory at the start and the peak;
+- a 30-second timeline (FPS, frame p95, tick p50/p99, memory, and battery temperature if Android lets the app read it).
+
+The report is copied to the clipboard. Please paste it back, and note how warm the phone felt and whether anything stuttered. As a dry run on the build host (virtual display, software rendering; **not device data**), the run finished: 180 s, 59.9 FPS average, tick 1.58 ms average (simulation 0.36 + AI 1.23 ms; AI p99 5.2 ms), memory 48.8 → 50.6 MB, with no growth across the timeline.
+
+## Android build 0.4.1 (4.7b)
+
+`build/android/pacman-arena-0.4.1-debug.apk` (git-ignored), versionCode 9, versionName 0.4.1. Signed (v2 and v3), and `apksigner verify` passes. SHA-256 `62cc84823a8814b7a32053ed89f3cceb9479ae43b5e01f826c1791812f4e02bd`. **Not run on a device.**
+
+## Android build 0.4.0 (superseded)
 
 `build/android/pacman-arena-0.4.0-debug.apk` (git-ignored), versionCode 8, versionName 0.4.0. Signed (v2 and v3), and `apksigner verify` passes.
 SHA-256 `057065bfcf4328840d4c39dfd759a9bc12dd0eba7ec526f2e59579aff0d477ed`. **Not run on a device.**

@@ -10,11 +10,11 @@ class_name GhostAI
 ##   target on the hunted pac. During scatter a ghost still goes for a
 ##   huntable pac within SCATTER_NEAR tiles (path steering really reaches
 ##   the corners, so a pure scatter would leave the maze empty of ghosts).
-## * 2 Hard: tier 1 + coordinated pincers: when two or more ghosts hunt the
+## * 2 Hard: tier 1 + coordinated cut-offs: when two or more ghosts hunt the
 ##   same pac (pairs are not penalised by the spread cost here), the one
-##   closest to it chases it; the others take distinct
-##   junctions on the pac's other escape routes (greedy by path distance,
-##   in ghost id order). Re-planned at every decision; no extra state.
+##   closest to it chases it; the others take distinct junctions near the
+##   pac, away from the chaser, that they reach before the pac (pincer_tile).
+##   Re-planned at every decision; no extra state.
 ##
 ## Multiplayer targeting (tiers 1-2): the hunted pac is chosen by utility
 ## (-path distance, + the score leader, - other ghosts already on it) and
@@ -33,7 +33,10 @@ const NAMES: Array[String] = ["Stalker", "Ambusher", "Flanker", "Drifter"]
 const AMBUSH_AHEAD := 4   ## Ambusher: tiles ahead of the pac
 const FLANK_PIVOT := 2    ## Flanker: pivot ahead of the pac, reflected from the Stalker
 const SCATTER_NEAR := 6  ## scatter: still hunt a pac this close (path tiles)
+const SCATTER_NEAR_T2 := 12  ## tier 2 keeps up a hunt over a longer range
 const FLEE_RADIUS := 8    ## flee Charged pacs within this path distance
+const PINCER_TEAM := 3   ## tier 2: hunters on one pac before the spread cost applies
+const CUT_RANGE := 10     ## tier 2: cut-off junctions within this distance of the pac
 const LOCK_TICKS := 90    ## target lock: 3 s
 const SWITCH_MARGIN := 4  ## utility (tiles) a new target needs after the lock
 const W_LEADER := 3       ## utility bonus for the score leader
@@ -66,7 +69,7 @@ static func choose_dir(sim: Simulation, g: GhostState) -> int:
 	if sim.ghost_tier == 0:
 		return GhostBrain.choose_dir(sim, g)
 	var goal := -1
-	if sim.is_scatter() and not _huntable_within(sim, here, SCATTER_NEAR):
+	if sim.is_scatter() and not _huntable_within(sim, here, SCATTER_NEAR_T2 if sim.ghost_tier >= 2 else SCATTER_NEAR):
 		goal = scatter_tile(lvl, g)
 	else:
 		var p := select_target(sim, g, here)
@@ -142,7 +145,7 @@ static func select_target(sim: Simulation, g: GhostState, here: int) -> PacState
 			continue
 		var crowd := hunters(sim, p.id, g.id)
 		if sim.ghost_tier >= 2:
-			crowd = maxi(0, crowd - 1)   # a pair is the pincer, not crowding
+			crowd = maxi(0, crowd - PINCER_TEAM + 1)   # the pincer team is not crowding
 		var u := -dist + (W_LEADER if p.score == top else 0) - W_SPREAD * crowd
 		if best == null or u > best_u:
 			best_u = u
@@ -219,9 +222,15 @@ static func _flank_reference(sim: Simulation, g: GhostState, slot: int) -> Ghost
 	return fallback
 
 
-## Tier 2: the escape junction assigned to `g` for the pincer on pac `p`,
+## Tier 2: the cut-off junction assigned to `g` for the pincer on pac `p`,
 ## or -1 (no pincer: fewer than two hunters, `g` leads, nothing left to
 ## cover, or `g` is already there; plain tier 1 chase then).
+## A pac is faster than a ghost, so chasing from behind never closes the gap:
+## only a ghost that gets to a junction first can block it. Candidates are the
+## junctions within CUT_RANGE of the pac, away from the lead (cut_junctions).
+## Each helper, in ghost id order, takes a distinct one: one it reaches before
+## the pac (at their real speeds) if it can, the nearest to the pac among
+## those (the tightest trap); otherwise the one it is least late for.
 static func pincer_tile(sim: Simulation, g: GhostState, p: PacState) -> int:
 	var lvl := sim.level
 	var team: Array[GhostState] = []
@@ -238,26 +247,49 @@ static func pincer_tile(sim: Simulation, g: GhostState, p: PacState) -> int:
 			lead = o
 	if lead == g:
 		return -1
-	var exits := escape_junctions(lvl, pt, lvl.idx(lead.tx, lead.ty))
+	var cands := cut_junctions(lvl, pt, lvl.idx(lead.tx, lead.ty))
+	var ps := sim.config.ruleset.pac_speed
+	var gs := sim.config.ruleset.ghost_speed
 	var taken := PackedInt32Array()
 	for o in team:
 		if o == lead:
 			continue
 		var ot := lvl.idx(o.tx, o.ty)
 		var best := -1
-		var best_d := DistanceField.FAR
-		for e in exits:
+		var best_first := false
+		var best_k := 0
+		for e in cands:
 			if taken.has(e):
 				continue
-			var d := DistanceField.from(lvl, e)[ot]
-			if d < best_d:
-				best_d = d
+			var gd := DistanceField.from(lvl, e)[ot]
+			if gd >= DistanceField.FAR:
+				continue
+			# ghost arrives first when gd / gs < pac distance / ps
+			var slack := to_pac[e] * gs - gd * ps
+			var first := slack > 0
+			var k := to_pac[e] if first else -slack
+			if best < 0 or (first and not best_first) or (first == best_first and k < best_k):
 				best = e
+				best_first = first
+				best_k = k
 		if o == g:
-			return best if best >= 0 and best_d > 1 else -1
+			return best if best >= 0 and DistanceField.from(lvl, best)[ot] > 1 else -1
 		if best >= 0:
 			taken.append(best)
 	return -1
+
+
+## Junctions within CUT_RANGE path tiles of the pac, except the pac's own tile
+## and those on the lead hunter's side (closer to `lead` than the pac is).
+static func cut_junctions(lvl: LevelData, pac: int, lead: int) -> PackedInt32Array:
+	var jg := JunctionGraph.of(lvl)
+	var to_pac := DistanceField.from(lvl, pac)
+	var from_lead := DistanceField.from(lvl, lead)
+	var out := PackedInt32Array()
+	for e in jg.junctions:
+		if e != pac and to_pac[e] <= CUT_RANGE and from_lead[e] >= from_lead[pac]:
+			out.append(e)
+	return out
 
 
 ## The pac's escape junctions: the end of the corridor in each open

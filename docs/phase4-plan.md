@@ -15,6 +15,7 @@ Implementation notes:
   - Expert beats Normal ≥ 80 %: **not met**. Measured 68.5 % in duels and 61.9 % in the 4-way ladder (pairwise by final score). The earlier Expert reached 75 % in a duel pilot, but only by stepping into ghosts' paths; the trap fix took that away.
   - Tier 2 hardest: **met only with the presets' speeds** (kills per bot-minute 0.29 / 0.34 / 0.65 for tiers 0 / 1 / 2). At equal ghost speeds the three tiers kill UtilityBots at the same rate (0.32–0.34), whereas against the reference bot the gap was clear (4.4). The new bot avoids ghosts well enough that tactics alone do not separate the tiers.
   - Stuck scan `--utility` rerun on the tuned profiles: 0 episodes in 29 configs.
+- 4.7b (after review): one focused tuning iteration. Results and revised-target proposals are in `docs/phase4-report.md`. Duel target met (Expert beats Normal 81%); Large ladder ordered; tier 2 cut-offs (+22% kills at equal speeds; v4 golden re-frozen with 0.4.1); Small Arena ordering not met.
 - Relative fright (P3) needs no new state fields: a v4 Arena ghost stays ACTIVE when a power orb is eaten, flees (at fright speed) only from nearby Charged pacs, is eaten by any Charged pac it touches, and still kills uncharged pacs.
 
 Sources:

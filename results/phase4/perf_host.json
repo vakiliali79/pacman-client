@@ -10,85 +10,85 @@
   {
    "bot_skill": "Normal",
    "bots_us": {
-    "max": 3494,
-    "mean": 444.2,
-    "p99": 1525
+    "max": 7980,
+    "mean": 701.0,
+    "p99": 2686
    },
    "ghost_tier": 0,
    "sim_us": {
-    "max": 558,
-    "mean": 169.8,
-    "p99": 341
+    "max": 2324,
+    "mean": 251.0,
+    "p99": 583
    }
   },
   {
    "bot_skill": "Expert",
    "bots_us": {
-    "max": 6802,
-    "mean": 778.5,
-    "p99": 4544
+    "max": 12994,
+    "mean": 1023.2,
+    "p99": 6348
    },
    "ghost_tier": 0,
    "sim_us": {
-    "max": 501,
-    "mean": 172.9,
-    "p99": 342
+    "max": 3244,
+    "mean": 318.9,
+    "p99": 780
    }
   },
   {
    "bot_skill": "Normal",
    "bots_us": {
-    "max": 2581,
-    "mean": 415.4,
-    "p99": 1578
+    "max": 6496,
+    "mean": 695.4,
+    "p99": 2751
    },
    "ghost_tier": 1,
    "sim_us": {
-    "max": 692,
-    "mean": 175.1,
-    "p99": 310
+    "max": 19009,
+    "mean": 285.3,
+    "p99": 608
    }
   },
   {
    "bot_skill": "Expert",
    "bots_us": {
-    "max": 28406,
-    "mean": 801.1,
-    "p99": 5050
+    "max": 10291,
+    "mean": 759.7,
+    "p99": 6025
    },
    "ghost_tier": 1,
    "sim_us": {
-    "max": 3394,
-    "mean": 198.2,
-    "p99": 416
+    "max": 2831,
+    "mean": 268.1,
+    "p99": 503
    }
   },
   {
    "bot_skill": "Normal",
    "bots_us": {
-    "max": 2764,
-    "mean": 429.2,
-    "p99": 1759
+    "max": 3732,
+    "mean": 612.3,
+    "p99": 2217
    },
    "ghost_tier": 2,
    "sim_us": {
-    "max": 2093,
-    "mean": 183.2,
-    "p99": 356
+    "max": 1053,
+    "mean": 257.1,
+    "p99": 437
    }
   },
   {
    "bot_skill": "Expert",
    "bots_us": {
-    "max": 8911,
-    "mean": 764.8,
-    "p99": 4798
+    "max": 17298,
+    "mean": 808.2,
+    "p99": 5716
    },
    "ghost_tier": 2,
    "sim_us": {
-    "max": 629,
-    "mean": 181.6,
-    "p99": 296
+    "max": 1139,
+    "mean": 274.7,
+    "p99": 631
    }
   }
  ],

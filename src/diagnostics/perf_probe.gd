@@ -6,6 +6,12 @@ var warmup_s := 0.0
 var elapsed := 0.0
 var frames := PackedFloat32Array()     ## frame times (ms) after warm-up
 var steps := PackedFloat32Array()      ## simulation step times (ms)
+var ai := PackedFloat32Array()         ## bot decision times per tick (ms)
+var timeline: Array = []               ## per 30 s: fps, frame p95, tick ms, memory
+var mem_start := 0
+var _win_frames := PackedFloat32Array()
+var _win_ticks := PackedFloat32Array()
+var _win_start := 0.0
 var draw_calls := 0
 var draw_samples := 0
 var mem_peak := 0
@@ -43,6 +49,13 @@ func frame(delta: float, session: GameSession, ran_ticks: int) -> void:
 	ticks += ran_ticks
 	if ran_ticks > 0 and session != null:
 		steps.append(session.step_usec / 1000.0)
+		ai.append(session.ai_usec / 1000.0)
+		_win_ticks.append((session.step_usec + session.ai_usec) / 1000.0)
+	_win_frames.append(delta * 1000.0)
+	if mem_start == 0:
+		mem_start = int(Performance.get_monitor(Performance.MEMORY_STATIC))
+	if elapsed - warmup_s - _win_start >= TIMELINE_S:
+		_close_window()
 	if session != null:
 		input_ms_avg = session.input_latency_ms_avg
 		input_ms_max = session.input_latency_ms_max
@@ -51,6 +64,42 @@ func frame(delta: float, session: GameSession, ran_ticks: int) -> void:
 	draw_samples += 1
 	process_ms.append(Performance.get_monitor(Performance.TIME_PROCESS) * 1000.0)
 	mem_peak = maxi(mem_peak, int(Performance.get_monitor(Performance.MEMORY_STATIC)))
+
+
+const TIMELINE_S := 30.0
+
+
+## One timeline entry (frame pacing and tick cost over the last window), to
+## see throttling or leaks over a long run.
+func _close_window() -> void:
+	var f := _win_frames.duplicate()
+	f.sort()
+	var t := _win_ticks.duplicate()
+	t.sort()
+	var tot := 0.0
+	for v in _win_frames:
+		tot += v
+	timeline.append({"t_s": roundi(elapsed - warmup_s),
+			"fps": snappedf(_win_frames.size() / maxf(0.001, tot / 1000.0), 0.1),
+			"frame_ms_p95": snappedf(pct(f, 95), 0.01),
+			"tick_ms_p50": snappedf(pct(t, 50), 0.001), "tick_ms_p99": snappedf(pct(t, 99), 0.001),
+			"mem_static_mb": snappedf(Performance.get_monitor(Performance.MEMORY_STATIC) / 1048576.0, 0.1),
+			"battery_temp_c": battery_temp_c()})
+	_win_frames.clear()
+	_win_ticks.clear()
+	_win_start = elapsed - warmup_s
+
+
+## Battery temperature (°C) where the platform lets an app read it (Android
+## sysfs; often blocked), else null. Best effort only.
+static func battery_temp_c() -> Variant:
+	for path in ["/sys/class/power_supply/battery/temp", "/sys/class/thermal/thermal_zone0/temp"]:
+		if FileAccess.file_exists(path):
+			var txt := FileAccess.get_file_as_string(path).strip_edges()
+			if txt.is_valid_int():
+				var v := txt.to_int()
+				return v / 10.0 if v < 1000 else v / 1000.0   # tenths (battery) or millidegrees (thermal)
+	return null
 
 
 func measured_seconds() -> float:
@@ -96,6 +145,18 @@ func summary() -> Dictionary:
 	for v in steps:
 		st += v
 	var out := _summary(f, s, pr, total, slow, st)
+	var a := ai.duplicate()
+	a.sort()
+	var at := 0.0
+	for v in ai:
+		at += v
+	out["ai_ms_avg"] = snappedf(at / maxi(1, ai.size()), 0.001)
+	out["ai_ms_p99"] = snappedf(pct(a, 99), 0.001)
+	out["ai_ms_max"] = snappedf(pct(a, 100), 0.001)
+	out["tick_ms_avg"] = snappedf((st + at) / maxi(1, steps.size()), 0.001)
+	out["mem_static_start_mb"] = snappedf(mem_start / 1048576.0, 0.1)
+	if not timeline.is_empty():
+		out["timeline"] = timeline
 	if cam_frames > 0:
 		var mean := 0.0
 		for v in cam_steps:

@@ -51,67 +51,67 @@
     },
     "ffa8_bots_hard": {
       "checkpoints": {
-        "1800": "9880b4ecc0c3e401",
-        "2700": "4236c2179ffcf3aa",
-        "3600": "e61fb2d8c538e1ce",
-        "4500": "e988836fbd120c28",
-        "5400": "0374d69608fe4d77",
-        "900": "b40268b81d29d1b0"
+        "1800": "f4b02e13cd7ca935",
+        "2700": "a8f483210d8521ba",
+        "3600": "5b73076dcb08f18e",
+        "4500": "a49db9f1a4029028",
+        "5400": "a0e5f93012f785af",
+        "900": "50c040fe76540663"
       },
-      "events": 596,
-      "final": "0374d69608fe4d77",
-      "inputs": 12478,
+      "events": 555,
+      "final": "a0e5f93012f785af",
+      "inputs": 14039,
       "level": "b2226b8df8d8e9ba",
-      "replay_bytes": 24312,
+      "replay_bytes": 27019,
       "scores": [
+        320,
         290,
-        250,
-        40,
-        280,
+        80,
+        150,
         70,
-        1240,
-        893,
-        420
+        1190,
+        390,
+        1022
       ],
-      "tick_chain": "1ebcbc1ce5c7de23",
+      "tick_chain": "cc439e633181a12b",
       "ticks_run": 5400
     },
     "large_timed4_mixed_hard": {
       "checkpoints": {
-        "1800": "1773cec8a4f403cf",
-        "2700": "93d007f1bebf56aa",
-        "3600": "d5c3fe495d1d6356",
-        "4500": "0419b483db77adcf",
-        "5400": "372bd9bdcf299ac2",
-        "900": "32b6c31956190b91"
+        "1800": "d270ce45a3503d74",
+        "2700": "8deb5315104c99a5",
+        "3600": "f6d229b26e7d0596",
+        "4500": "f099e1b31ca9aa18",
+        "5400": "53b8b68acf19d32e",
+        "900": "9c00e11596aaa867"
       },
       "end_reason": 1,
       "ended": true,
-      "events": 590,
-      "final": "372bd9bdcf299ac2",
-      "inputs": 4242,
+      "events": 580,
+      "final": "53b8b68acf19d32e",
+      "inputs": 4413,
       "items_collected": [
-        19,
-        164,
-        23,
-        202
+        51,
+        143,
+        38,
+        176
       ],
       "items_left": 0,
       "level": "760855754e93546c",
       "ranks": [
-        4,
-        2,
         3,
-        1
+        1,
+        4,
+        2
       ],
-      "replay_bytes": 9054,
+      "replay_bytes": 9539,
       "scores": [
-        190,
-        1840,
-        230,
-        2791
+        630,
+        2056,
+        420,
+        1840
       ],
-      "tick_chain": "2af877866b7b34b8",
+      "tick_chain": "099044809d3a6052",
       "ticks_run": 5400
     },
     "large_timed8_bots_normal": {

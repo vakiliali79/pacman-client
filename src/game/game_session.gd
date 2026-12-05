@@ -53,6 +53,8 @@ var _alpha_frozen := 1.0
 
 # diagnostics
 var step_usec := 0
+## Controller (bot) decision time of the last tick, microseconds.
+var ai_usec := 0
 var step_usec_avg := 0.0
 var input_latency_ms_avg := 0.0
 var input_latency_ms_max := 0.0
@@ -214,6 +216,7 @@ func step_once() -> Array[SimEvent]:
 		inputs_applied += 1
 		input_latency_ms_avg += (ms - input_latency_ms_avg) / mini(inputs_applied, 60)
 		input_latency_ms_max = maxf(input_latency_ms_max, ms)
+	var t_ai := Time.get_ticks_usec()
 	if controllers[HUMAN] == null:
 		d = _pending if _pending != Dir.NONE else _held
 	else:
@@ -222,6 +225,7 @@ func step_once() -> Array[SimEvent]:
 	f.set_dir(HUMAN, d)
 	for i in range(1, n):
 		f.set_dir(i, controllers[i].decide(sim, i))
+	ai_usec = Time.get_ticks_usec() - t_ai
 	replay.record(sim.state.tick, f)
 	var t0 := Time.get_ticks_usec()
 	var events := sim.step(f)

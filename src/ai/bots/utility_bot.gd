@@ -39,6 +39,8 @@ const SAFE_CHARGE := 20     ## charge ticks still counted as protection
 const POWER_NEAR := 8       ## power play: danger within this many tiles
 const RACE_LEAD := 3        ## contest: a rival this much closer takes the item
 const RIVAL_REACH := 6      ## rivals flee as fast as a pac: hunt only close ones
+const RACE_HUNT_RESERVE := 100  ## race_aware hunting reserve in Arena FFA
+const SURE_CATCH := 6         ## chains: a ghost this close outranks an orb
 const APPROACH_NEAR := 4    ## a ghost this near, approached head-on, needs a real gap
 
 var profile: BotProfile
@@ -138,6 +140,10 @@ func _plan(sim: Simulation, p: PacState, start: int, threats: Array) -> Array:
 	dist.fill(-1)
 	var first := PackedByteArray()
 	first.resize(n)
+	# routes: pellets collected along the BFS path to each tile
+	var gain := PackedInt32Array()
+	if profile.routes:
+		gain.resize(n)
 	var queue := PackedInt32Array()
 	queue.resize(n)
 	var tail := 1
@@ -151,7 +157,11 @@ func _plan(sim: Simulation, p: PacState, start: int, threats: Array) -> Array:
 	var best_u := 0
 	var best_mode := Mode.FORAGE
 	var nearest_item := -1
-	var hunting := charge > profile.hunt_reserve + SAFE_CHARGE and profile.hunts
+	var timed := sim.config.mode == MatchConfig.MODE_ARENA_TIMED
+	var reserve := profile.hunt_reserve
+	if profile.race_aware and sim.config.mode == MatchConfig.MODE_ARENA_FFA:
+		reserve = maxi(reserve, RACE_HUNT_RESERVE)
+	var hunting := charge > reserve + SAFE_CHARGE and profile.hunts
 	var roam_goal := _roam_goal(sim, p) if st.items_left == 0 else -1
 	var race: Array = _rival_fields(sim, p) if profile.contest and st.items_left > 0 else []
 	var nbr := DistanceField.neighbours(lvl)
@@ -175,15 +185,12 @@ func _plan(sim: Simulation, p: PacState, start: int, threats: Array) -> Array:
 			var item := items[c]
 			if item == LevelData.ITEM_PELLET:
 				v = profile.w_pellet
-				if profile.clusters:
-					var near := 0
-					for e in 4:
-						var k := nbr[c * 4 + e]
-						if k >= 0 and items[k] != LevelData.ITEM_NONE:
-							near += 1
-					v += profile.w_pellet * near / 2
+				if profile.routes:
+					v = profile.w_pellet * gain[c]
 			elif item == LevelData.ITEM_POWER:
 				v = profile.w_power if charge == 0 else profile.w_power / 3
+				if timed:
+					v += profile.orb_control
 				m = Mode.POWER
 				if profile.power_play and charge == 0 and near_danger <= POWER_NEAR:
 					v += 4 * profile.w_power
@@ -193,11 +200,16 @@ func _plan(sim: Simulation, p: PacState, start: int, threats: Array) -> Array:
 			if st.bonus_ticks > 0 and c == lvl.bonus_tile and d * 1024 / ps < st.bonus_ticks:
 				extra += profile.w_bonus
 				m = Mode.BONUS
-			if hunting and d * 1024 / ps < charge - profile.hunt_reserve:
+			if hunting and d * 1024 / ps < charge - reserve:
 				var prey := _prey_at(sim, p, c, d)
 				if prey > 0:
 					extra += profile.w_hunt * prey
+					if profile.chains and timed and d <= SURE_CATCH:
+						extra += profile.orb_control   # a ghost this close first, then the orbs
 					m = Mode.HUNT
+			# routes: any goal also earns the pellets on the way to it
+			if profile.routes and item != LevelData.ITEM_PELLET and v + extra > 0:
+				extra += profile.w_pellet * gain[c]
 			var total := v + extra
 			if c == roam_goal and total == 0:
 				total = 1
@@ -252,6 +264,8 @@ func _plan(sim: Simulation, p: PacState, start: int, threats: Array) -> Array:
 						continue
 			dist[j] = nd
 			first[j] = o if c == start else first[c]
+			if profile.routes:
+				gain[j] = gain[c] + (1 if items[j] == LevelData.ITEM_PELLET else 0)
 			queue[tail] = j
 			tail += 1
 	if best_t < 0 and nearest_item >= 0 and profile.sees_far:
@@ -363,13 +377,25 @@ func _prey_at(sim: Simulation, p: PacState, t: int, dist: int) -> int:
 	var n := 0
 	for g in sim.state.ghosts:
 		var edible := g.mode == GhostState.MODE_FRIGHTENED or (sim.ghost_tier >= 0 and g.mode == GhostState.MODE_ACTIVE)
-		if edible and lvl.idx(g.tx, g.ty) == t:
-			n += 2
+		if edible and lvl.idx(g.tx, g.ty) == t and _catchable(sim, p, dist):
+			# chain-aware: the next ghost of a chain is worth 200 << chain
+			n += (2 << mini(p.ghost_chain, 3)) if profile.chains else 2
 	if profile.hunt_rivals and sim.config.mode != MatchConfig.MODE_CLASSIC and dist <= RIVAL_REACH:
 		for r in sim.state.pacs:
 			if r.id != p.id and r.alive and r.power_ticks == 0 and r.shield_ticks == 0 and lvl.idx(r.tx, r.ty) == t:
 				n += 5
 	return n
+
+
+## exact_timing: a ghost within the flee radius runs from this pac at
+## fright speed, so the pac only closes the gap at the speed difference;
+## chase it only if that closes `dist` tiles before the charge runs out.
+func _catchable(sim: Simulation, p: PacState, dist: int) -> bool:
+	if not profile.exact_timing or dist > GhostAI.FLEE_RADIUS:
+		return true
+	var r := sim.config.ruleset
+	var closing := r.pac_speed - r.ghost_fright_speed
+	return closing > 0 and dist * 1024 / closing < p.power_ticks - profile.hunt_reserve
 
 
 ## Boxed in (no safe tile beyond the planning tile): the first step of the

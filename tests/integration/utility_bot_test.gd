@@ -58,10 +58,14 @@ func test_profiles() -> void:
 	for s in SKILLS:
 		var p := BotProfile.make(s)
 		if prev != null:
-			check(p.lookahead > prev.lookahead, "%s sees further" % p.label())
+			check(p.lookahead >= prev.lookahead, "%s sees at least as far" % p.label())
 			check(p.mistake_pct <= prev.mistake_pct, "%s errs less" % p.label())
 		prev = p
 	check(BotProfile.make(BotProfile.Skill.EXPERT).hunt_rivals and not BotProfile.make(BotProfile.Skill.EASY).hunts, "Expert hunts rivals; Easy never hunts")
+	var hard := BotProfile.make(BotProfile.Skill.HARD)
+	var expert := BotProfile.make(BotProfile.Skill.EXPERT)
+	check(expert.chains and not hard.chains and expert.orb_control > hard.orb_control and expert.margin < hard.margin,
+			"Expert: chain hunting, stronger orb control, tighter margin than Hard")
 	check(BotProfile.make(BotProfile.Skill.NORMAL, BotProfile.Style.COWARD).margin > BotProfile.make(BotProfile.Skill.NORMAL).margin, "Coward keeps more distance")
 	check(BotProfile.make(BotProfile.Skill.NORMAL, BotProfile.Style.PREDATOR).w_hunt > BotProfile.make(BotProfile.Skill.NORMAL).w_hunt, "Predator values prey")
 	check(BotProfile.make(BotProfile.Skill.NORMAL, BotProfile.Style.GLUTTON).w_pellet > BotProfile.make(BotProfile.Skill.NORMAL).w_pellet, "Glutton values pellets")

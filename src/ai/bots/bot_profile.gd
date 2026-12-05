@@ -40,8 +40,18 @@ var exact_timing := false
 ## Sees items beyond `lookahead` when none is nearer (Hard, Expert); the
 ## others wander until an item comes into view.
 var sees_far := false
-## Prefers items with more items next to them (efficient routes; Expert).
-var clusters := false
+## Values a pellet by all the pellets on the way to it (pellets per tile of
+## route): sweeps full corridors instead of hopping between single pellets.
+var routes := false
+## Values the next ghost of a chain by its chain points (200, 400, 800, 1600).
+var chains := false
+## Timed matches only: extra value of a power orb (taking the orbs is
+## taking the ghost chains, and denies them to the rivals; detours are cheap
+## when the clock, not the maze, ends the match).
+var orb_control := 0
+## In a race to the empty maze (Arena FFA), time is pellets: no orb control
+## and only quick hunts (RACE_HUNT_RESERVE charge ticks kept in reserve).
+var race_aware := false
 
 # --- style (utility weights) -----------------------------------------------
 var w_pellet := 10
@@ -73,22 +83,27 @@ static func make(skill_: int, style_: int = Style.BALANCED) -> BotProfile:
 			p.margin = 1
 			p.sees_far = true
 			p.exact_timing = true
-			p.clusters = true
+			p.routes = true
+			p.orb_control = 75
+			p.race_aware = true
 			p.mistake_pct = 4
 			p.power_play = true
 			p.hunt_rivals = true
 			p.contest = true
 		_:   # EXPERT
-			p.lookahead = 40
+			p.lookahead = 18
 			p.margin = 0
 			p.sees_far = true
-			p.clusters = true
 			p.mistake_pct = 0
 			p.power_play = true
 			p.hunt_rivals = true
 			p.hunt_reserve = 30
 			p.contest = true
 			p.exact_timing = true
+			p.routes = true
+			p.chains = true
+			p.orb_control = 175
+			p.race_aware = true
 	match style_:
 		Style.GLUTTON:
 			p.w_pellet = 16
@@ -98,7 +113,7 @@ static func make(skill_: int, style_: int = Style.BALANCED) -> BotProfile:
 			p.w_hunt = 20
 			p.caution = 2
 		Style.PREDATOR:
-			p.w_power = 50
+			p.w_power *= 2
 			p.w_hunt = 120
 			p.hunts = true
 	p.margin = maxi(0, p.margin + p.caution)

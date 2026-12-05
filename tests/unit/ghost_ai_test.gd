@@ -138,8 +138,9 @@ func test_v4_runs_are_sound_and_deterministic() -> void:
 		check_eq(a["ticks_run"], 1800)
 
 
-## Tier 2 pincer: the closest hunter chases, the others take distinct escape
-## junctions away from it; a lone hunter just chases.
+## Tier 2 pincer: the closest hunter chases, the others take distinct
+## cut-off junctions near the pac, away from it, preferring ones they reach
+## before the pac; a lone hunter just chases.
 func test_tier_2_pincer_assignment() -> void:
 	var lvl := LevelCatalog.first_level(LevelCatalog.ARENA_LARGE)
 	var sim := _sim(Difficulty.HARD, lvl)
@@ -147,7 +148,10 @@ func test_tier_2_pincer_assignment() -> void:
 	var walk := _walkable(lvl)
 	var p := sim.state.pacs[0]
 	var gs := sim.state.ghosts
+	var ps := sim.config.ruleset.pac_speed
+	var gsp := sim.config.ruleset.ghost_speed
 	var cases := 0
+	var feasible_cases := 0
 	for k in 60:
 		var pt := walk[(k * 37 + 9) % walk.size()]
 		if jg.is_junction[pt] == 1 or JunctionGraph.exits(lvl, pt) != 2:
@@ -170,21 +174,37 @@ func test_tier_2_pincer_assignment() -> void:
 			sim.state.ghost_target[i] = p.id
 		gs[3].mode = GhostState.MODE_HOUSE
 		check_eq(GhostAI.pincer_tile(sim, gs[0], p), -1, "the lead chases directly")
-		var exits := GhostAI.escape_junctions(lvl, pt, spots[0])
+		var cands := GhostAI.cut_junctions(lvl, pt, spots[0])
+		var from_lead := DistanceField.from(lvl, spots[0])
+		for e in cands:
+			check(field[e] <= GhostAI.CUT_RANGE and from_lead[e] >= from_lead[pt], "a cut-off candidate near the pac, away from the lead")
 		var a := GhostAI.pincer_tile(sim, gs[1], p)
 		var b := GhostAI.pincer_tile(sim, gs[2], p)
 		for e in [a, b]:
-			check(e == -1 or exits.has(e), "an escape junction (%d)" % e)
+			check(e == -1 or cands.has(e), "a cut-off junction (%d)" % e)
 		check(a == -1 or a != b, "distinct junctions")
-		var from_lead := DistanceField.from(lvl, spots[0])
-		for e in exits:
-			check(from_lead[e] >= from_lead[pt], "no junction on the lead's side")
 		check(a >= 0 or b >= 0, "a pincer formed at %d" % pt)
+		# a helper that can beat the pac to some candidate takes one it beats it to
+		for i in [1, 2]:
+			var e := a if i == 1 else b
+			if e < 0:
+				continue
+			var gd := DistanceField.from(lvl, spots[i])
+			var can_beat := false
+			for c in cands:
+				if (i == 2 and c == a):
+					continue
+				if field[c] * gsp > gd[c] * ps:
+					can_beat = true
+			if can_beat:
+				feasible_cases += 1
+				check(field[e] * gsp > gd[e] * ps, "ghost %d gets to its junction before the pac" % i)
 		sim.state.ghost_target[1] = GhostAI.NO_TARGET
 		sim.state.ghost_target[2] = GhostAI.NO_TARGET
 		check_eq(GhostAI.pincer_tile(sim, gs[0], p), -1, "alone: no pincer")
 		cases += 1
 	check(cases >= 5, "pincer cases (%d)" % cases)
+	check(feasible_cases >= 1, "a feasible cut-off was tested (%d)" % feasible_cases)
 
 
 ## Tier 2 lets two ghosts share a pac (the pincer pair); tier 1 spreads them.
