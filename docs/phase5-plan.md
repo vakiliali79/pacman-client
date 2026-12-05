@@ -1,6 +1,6 @@
 # Phase 5 — Backend foundation: plan
 
-Status: **Draft, awaiting approval.** Phase 4 is closed (build 0.4.1, `phase4-report.md`). Scope comes from `08-roadmap.md` Phase 5. The existing design is in `01-software-architecture.md` §6, `02-directory-structure.md` and the backend repo's `docs/04-database-schema.md`.
+Status: **Approved 2026-12-05 (plan and D1–D5, D5 as clarified below). In progress: 5.1 done (`phase5-report.md`).** Phase 4 is closed (build 0.4.1, `phase4-report.md`). Scope comes from `08-roadmap.md` Phase 5. The existing design is in `01-software-architecture.md` §6, `02-directory-structure.md` and the backend repo's `docs/04-database-schema.md`.
 
 **Scope (roadmap):** Nakama + PostgreSQL via compose; Go module; `arena` schema migrations; device auth + Google linking; profile RPCs; remote config & min version; client `online/` services; settings for server selection (dev/prod).
 
@@ -41,7 +41,8 @@ Each milestone ends with a commit, a report section, and a short check-in.
 * **D2: Nakama client on Godot.** Option (a): the official Nakama Godot addon pinned under `addons/`; it is Godot 4 compatible, but the version must be checked against 4.7.2. Option (b): a small in-house HTTP/WebSocket client that covers only auth, refresh and RPC. I recommend (a) if it runs cleanly on 4.7.2 headless and on Android, and (b) otherwise. I will report the check before committing to either.
 * **D3: Remote config storage.** Option (a): a static YAML/env file read at module init (a restart to change). Option (b): an `arena.remote_config` table (editable without a restart). I recommend (a) for Phase 5; (b) can come with ops tooling in Phase 10.
 * **D4: Google linking.** This needs a Google Cloud OAuth client and a Play Services sign-in plugin on Android, which I cannot create or test from here. I propose to build and unit-test the server side, and to put the client button behind a flag that stays off until you provide a client ID. The exit criteria cover device auth only. Without a real Google account test, Google linking would be reported as "implemented, not verified".
-* **D5: Device test.** A phone cannot reach the container's local stack. Option (a): you run the compose stack on your machine or a dev VPS and point the dev server setting at it (no production deploy). Option (b): Phase 5's exit is verified on desktop/headless only and the device run waits for Phase 6. I recommend (a) if you have a machine for it, otherwise (b), clearly reported.
+* **D5: Device test (approved as clarified).** Phone testing is not postponed to Phase 6. When the backend is ready (5.7–5.8), real Android connectivity is tested against a separate **development** VPS or environment, never production. On it, PostgreSQL and internal services (Nakama console, gRPC, database) are not reachable from the internet; only the Nakama API is exposed, behind TLS. Setting that host up is the user's step; the repository provides the dev-VPS compose override and checklist.
+* **Approved choices for D1–D4:** D1 compose primary, `local_stack.sh` fallback. D2 check the official addon on 4.7.2 first; a small custom client if it is incompatible or unreliable; no unnecessary dependencies. D3 static file. D4 server-side Google linking; client button behind a feature switch, off until valid Google credentials exist.
 
 ## Rules carried over
 
