@@ -115,3 +115,37 @@ Plan: `phase5-plan.md` (approved 2026-12-05). One section per milestone. Everyth
   * Both RPCs refuse the http_key (no user) and unauthenticated calls.
   * **Session refresh:** the refresh token gives a working session token, and a garbage refresh token is refused. This is the server half of the "survives token refresh" exit criterion. The client half is 5.6.
 * **One-off check:** after a profile row was deleted, `profile_get` recreated it.
+
+## 5.5 Remote config & minimum version — done
+
+**Backend changes:**
+* **The config file.** `config/remote_config.json` is a static file (D3) copied into the image, with these fields:
+  * `min_client_version` 0.5.0 and `latest_client_version`;
+  * `update_url` (must be https);
+  * `features` (`google_link: false`, per D4);
+  * `message`.
+* **Loading.** `nakama/internal/remoteconfig` reads the file. Unknown keys and bad versions are refused, and Nakama does not start with a missing or invalid file (checked once: InitModule error, exit 1).
+* **`config_get`** (user session only) returns the config plus `sim_version` (4) and `server_time`.
+* **Minimum version.** Device sign-in, Google sign-in and session refresh need the session variable `client_version` to be at least the minimum, otherwise they fail with code 9:
+  * `client_update_required` when the version is too old;
+  * `client_version is required` when it is missing or malformed.
+  A `-suffix` is ignored, so 0.5.0-phase5 counts as 0.5.0. Checking at refresh means raising the minimum also stops old builds that are already signed in.
+
+**Client changes:**
+* The project now has `application/config/version="0.5.0"`.
+* The Android preset is 0.5.0, code 10, so the next APK is the Phase 5 build.
+* `src/online/client_version.gd` parses and compares versions with the same rules as the server.
+* The online services (5.6) use it to send the version and to show the update message. Offline play never asks the server.
+
+**Tests:**
+* **Go unit tests:** version parsing, the `CheckClient` table, config rejections, and a check that the committed config loads with `google_link` off.
+* **Godot unit tests** (`client_version_test`, 4/4):
+  * the same table as the Go `CheckClient` test;
+  * the update hint;
+  * the project version equals the export preset's `version/name`.
+* **Integration tests** (12/12 with the earlier ones):
+  * `config_get` contents;
+  * 0.4.1, garbage and missing versions refused at device sign-in;
+  * 0.4.1 and a missing version refused at refresh;
+  * 0.5.0 and 0.5.0-phase5 accepted.
+  The earlier tests now send `client_version`.
