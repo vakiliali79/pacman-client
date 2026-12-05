@@ -1,7 +1,8 @@
 class_name ActorsLayer
 extends Node2D
-## Player drones and enemy mines, interpolated between ticks (see Interp).
-## All shapes are original and drawn in code.
+## Player drones and enemies from the Phase 6 sprite atlas, interpolated
+## between ticks (see Interp). Animation frames follow view time only; the
+## simulation state is read, never written.
 
 var session: GameSession
 var cell := 32.0
@@ -9,41 +10,42 @@ var t := 0.0
 ## Short "bite" pulse per pac slot after eating (seconds left).
 var bite := PackedFloat32Array()
 var _facing := PackedInt32Array()
-var _body := PackedVector2Array()     ## unit rounded square
-var _spikes := PackedVector2Array()   ## unit spiky body (enemy)
-var _fright_body := PackedVector2Array()
+## Death animation per pac slot: seconds since death (-1 = none) and where.
+var _death_t := PackedFloat32Array()
+var _death_at := PackedVector2Array()
+var _was_alive := PackedByteArray()
+const DEATH_TIME := 0.6
+## Sprite frame sizes in cells (the frames include their glow).
+const PAC_SIZE := 1.8
+const ENEMY_SIZE := 1.75
 
 
 func _ready() -> void:
-	_body = _rounded_rect(0.36, 0.14, 4)
-	for i in 16:
-		var a := i * TAU / 16.0
-		var r := 0.42 if i % 2 == 0 else 0.31
-		_spikes.append(Vector2(cos(a), sin(a)) * r)
-	for i in 16:
-		var a := i * TAU / 16.0
-		_fright_body.append(Vector2(cos(a), sin(a)) * (0.34 + 0.03 * sin(a * 4.0)))
+	texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 
 
 func setup(s: GameSession, c: float) -> void:
 	session = s
 	cell = c
 	var n := s.sim.state.pacs.size() + s.sim.state.ghosts.size()
-	bite.resize(s.sim.state.pacs.size())
+	var n_p := s.sim.state.pacs.size()
+	bite.resize(n_p)
 	bite.fill(0.0)
+	_death_t.resize(n_p)
+	_death_t.fill(-1.0)
+	_death_at.resize(n_p)
+	_was_alive.resize(n_p)
+	for i in n_p:
+		_was_alive[i] = 1 if s.sim.state.pacs[i].alive else 0
 	_facing.resize(n)
 	_facing.fill(Dir.LEFT)
 
 
-static func _rounded_rect(h: float, r: float, steps: int) -> PackedVector2Array:
-	var pts := PackedVector2Array()
-	var corners := [Vector2(h - r, -h + r), Vector2(h - r, h - r), Vector2(-h + r, h - r), Vector2(-h + r, -h + r)]
-	for ci in 4:
-		var start := -PI / 2.0 + ci * PI / 2.0
-		for s in steps + 1:
-			var a: float = start + s * (PI / 2.0) / steps
-			pts.append(corners[ci] + Vector2(cos(a), sin(a)) * r)
-	return pts
+## Advances the death animations (view time).
+func step_deaths(delta: float) -> void:
+	for i in _death_t.size():
+		if _death_t[i] >= 0.0 and _death_t[i] < DEATH_TIME:
+			_death_t[i] += delta
 
 
 ## Draw position (tile units, wrapped) of actor `k`: what _draw uses.
@@ -89,7 +91,18 @@ func _draw() -> void:
 		_each_copy(p, func(c: Vector2) -> void: _draw_enemy(g, c, _facing[k]))
 	for pac in st.pacs:
 		if not pac.alive:
+			if _was_alive[pac.id] == 1:
+				_was_alive[pac.id] = 0
+				_death_t[pac.id] = 0.0
+				_death_at[pac.id] = _pos(pac.id, pac)
+			if _death_t[pac.id] >= 0.0 and _death_t[pac.id] < DEATH_TIME:
+				var k := _death_t[pac.id] / DEATH_TIME
+				var col := Palette.PACS[pac.id % Palette.PACS.size()]
+				_each_copy(_death_at[pac.id], func(c: Vector2) -> void:
+					Art.draw(self, "player_death_%d" % mini(7, int(k * 8.0)), c, cell * 2.2, col))
 			continue
+		_was_alive[pac.id] = 1
+		_death_t[pac.id] = -1.0
 		if pac.dir != Dir.NONE:
 			_facing[pac.id] = pac.dir
 		var p := _pos(pac.id, pac)
@@ -100,56 +113,47 @@ func _draw() -> void:
 
 func _draw_pac(p: PacState, c: Vector2, facing: int) -> void:
 	var col := Palette.PACS[p.id % Palette.PACS.size()]
+	var alpha := 1.0
 	if p.shield_ticks > 0 and int(t * 12.0) % 2 == 0:
-		col.a = 0.35
+		alpha = 0.35
 	var moving := p.dir != Dir.NONE and session.phase == GameSession.Phase.PLAYING
 	var b := bite[p.id] if p.id < bite.size() else 0.0
-	var s := cell * (1.0 + b * 0.9)
-	var squash := 0.06 * sin(t * 22.0) if moving else 0.0
-	var ang := Vector2(Dir.DX[facing], Dir.DY[facing]).angle()
+	var s := cell * PAC_SIZE * (1.0 + b * 0.6)
+	var squash := 0.05 * sin(t * 22.0) if moving else 0.0
+	if not moving:
+		c.y += sin(t * 3.0 + p.id) * cell * 0.04
 	if p.power_ticks > 0:
 		var warn := p.power_ticks < 45 and int(t * 8.0) % 2 == 0
-		var ring := Palette.GOLD if not warn else Palette.TEXT
-		draw_arc(c, cell * 0.58, t * 4.0, t * 4.0 + PI * 1.4, 12, ring, maxf(2.0, cell * 0.07), true)
-		draw_circle(c, cell * 0.55, Color(ring, 0.12))
-	# thruster flicker behind
-	if moving:
-		var back := c - Vector2.from_angle(ang) * cell * (0.42 + 0.06 * sin(t * 40.0))
-		draw_circle(back, cell * 0.1, Color(Palette.GOLD, 0.8))
-	draw_set_transform(c, ang, Vector2(s * (1.0 + squash), s * (1.0 - squash)))
-	draw_colored_polygon(_body, col)
-	# visor across the front half with a bright eye
-	draw_rect(Rect2(Vector2(0.02, -0.25), Vector2(0.26, 0.5)), Color(Palette.BG, 0.85))
-	draw_circle(Vector2(0.18, 0.0), 0.085, Color.WHITE)
-	draw_set_transform(Vector2.ZERO)
+		var ring := Palette.TEXT if warn else Palette.GOLD
+		Art.draw(self, "fx_glow", c, cell * 2.0, Color(ring, 0.30 * alpha))
+		Art.draw(self, "power_aura_%d" % (int(t * 10.0) % 4), c, cell * 1.9, Color(ring, alpha))
+	# no canvas transforms here: facing by flip/transpose keeps one batch
+	var f := int(t * 14.0) % 6
+	var along := s * (1.0 + squash)
+	var across := s * (1.0 - squash)
+	Art.draw_facing(self, "player_body_%d" % f, c, along, across, facing, Color(col, alpha))
+	Art.draw_facing(self, "player_detail_%d" % f if moving else "player_detail_idle", c, along, across, facing, Color(1, 1, 1, alpha))
 
 
 func _draw_enemy(g: GhostState, c: Vector2, facing: int) -> void:
 	var look := Vector2(Dir.DX[facing], Dir.DY[facing])
+	var kind := g.id % 4
 	match g.mode:
 		GhostState.MODE_EATEN:
 			_eye(c, look, cell * 0.17)
 			return
 		GhostState.MODE_HOUSE:
 			c.y += sin(t * 5.0 + g.id) * cell * 0.12
-	var col := Palette.ENEMIES[g.id % Palette.ENEMIES.size()]
 	var fright_left := fright_ticks_for_human(session, g)
 	if fright_left > 0:
 		var flash := fright_left < 45 and int(t * 8.0) % 2 == 0
-		draw_set_transform(c, t * 1.5, Vector2(cell, cell))
-		draw_colored_polygon(_fright_body, Palette.FRIGHT_FLASH if flash else Palette.FRIGHT)
-		draw_set_transform(c, 0.0, Vector2(cell, cell))
-		var mouth := Palette.WARN if flash else Palette.FRIGHT_FLASH
-		draw_polyline(PackedVector2Array([Vector2(-0.18, 0.1), Vector2(-0.09, 0.04), Vector2(0, 0.1), Vector2(0.09, 0.04), Vector2(0.18, 0.1)]), mouth, 0.05)
-		draw_circle(Vector2(-0.1, -0.08), 0.05, mouth)
-		draw_circle(Vector2(0.1, -0.08), 0.05, mouth)
-		draw_set_transform(Vector2.ZERO)
+		var wob := Vector2(sin(t * 7.0 + g.id), 0.0) * cell * 0.06
+		Art.draw(self, "enemy_%d_%s" % [kind, "flash" if flash else "fright"], c + wob,
+				cell * ENEMY_SIZE * 0.95 * (1.0 + 0.05 * sin(t * 11.0)))
 		return
-	draw_set_transform(c, t * 2.0 + g.id, Vector2(cell, cell))
-	draw_colored_polygon(_spikes, col)
-	draw_set_transform(Vector2.ZERO)
-	draw_circle(c, cell * 0.27, col.darkened(0.25))
-	_eye(c, look, cell * 0.16)
+	var f := (int(t * 10.0) + g.id * 2) % 6
+	Art.draw(self, "enemy_%d_%d" % [kind, f], c, cell * ENEMY_SIZE)
+	_eye(c, look, cell * 0.15)
 
 
 ## Ticks the ghost stays edible for the human, 0 if it is not: the global
@@ -166,8 +170,8 @@ static func fright_ticks_for_human(s: GameSession, g: GhostState) -> int:
 
 
 func _eye(c: Vector2, look: Vector2, r: float) -> void:
-	draw_circle(c, r, Color.WHITE)
-	draw_circle(c + look * r * 0.45, r * 0.5, Palette.BG)
+	Art.draw(self, "eye_white", c, r * 2.0 / 0.9)
+	Art.draw(self, "eye_pupil", c + look * r * 0.45, r / 0.9)
 
 
 ## Chevron ahead of the player showing the requested turn (feedback in the

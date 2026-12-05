@@ -2,6 +2,8 @@ class_name FxLayer
 extends Node2D
 ## Short-lived effects: particle bursts, shock rings and score pop-ups. Plain
 ## arrays, drawn only while something is alive (no redraw when idle).
+## Phase 6: glow/spark/ring sprites from the actor atlas, pop-ups in the
+## game font. MAX_PARTICLES bounds the cost.
 
 const MAX_PARTICLES := 256
 
@@ -18,6 +20,10 @@ var _rings: Array = []
 # pop-ups: [pos, text, life left, colour]
 var _texts: Array = []
 var _rng := RandomNumberGenerator.new()   ## cosmetic only, never the simulation's
+
+
+func _ready() -> void:
+	texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 
 
 func burst(at: Vector2, color: Color, count: int, speed: float, life: float, size: float) -> void:
@@ -77,16 +83,29 @@ func step(delta: float) -> void:
 
 
 func _draw() -> void:
+	# Sprites from the actor atlas (one texture: the particles batch). Each
+	# particle is a soft glow with a bright spark core while young.
 	for i in _pp.size():
 		var k := _pl[i] / _pt[i]
-		draw_circle(_pp[i], _ps[i] * k, Color(_pc[i], k))
+		var sz := _ps[i] * (0.6 + 0.6 * k)
+		Art.draw(self, "fx_glow", _pp[i], sz * 3.2, Color(_pc[i], k * 0.8))
+		if k > 0.35:
+			Art.draw(self, "fx_spark", _pp[i], sz * 2.2, Color(_pc[i].lightened(0.5), k))
 	for r in _rings:
 		var k: float = r[1] / r[2]
-		draw_arc(r[0], r[4] * (1.0 - k * k), 0, TAU, 24, Color(r[3], k), maxf(2.0, cell * 0.12 * k), true)
-	var font := ThemeDB.fallback_font
-	var fs := int(maxf(12.0, cell * 0.6))
-	for tx in _texts:
-		var k: float = clampf(tx[2] / 0.4, 0.0, 1.0)
-		var w := font.get_string_size(tx[1], HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
-		draw_string_outline(font, tx[0] - Vector2(w / 2.0, 0), tx[1], HORIZONTAL_ALIGNMENT_LEFT, -1, fs, 4, Color(Palette.BG, k))
-		draw_string(font, tx[0] - Vector2(w / 2.0, 0), tx[1], HORIZONTAL_ALIGNMENT_LEFT, -1, fs, Color(tx[3], k))
+		var rad: float = r[4] * (1.0 - k * k)
+		Art.draw(self, "fx_ring", r[0], rad * 2.0 / 0.86, Color(r[3], k))
+	var font := Art.font("ui_bold")
+	var fs := int(maxf(14.0, cell * 0.7))
+	# all outlines first, then all fills: two batches instead of two per pop-up
+	for pass_i in 2:
+		for tx in _texts:
+			var k: float = clampf(tx[2] / 0.4, 0.0, 1.0)
+			var grow: float = 1.0 + 0.35 * clampf((tx[2] - 0.7) / 0.2, 0.0, 1.0)   # pops in, then settles
+			var size := int(fs * grow)
+			var w := font.get_string_size(tx[1], HORIZONTAL_ALIGNMENT_LEFT, -1, size).x
+			var at: Vector2 = tx[0] - Vector2(w / 2.0, 0)
+			if pass_i == 0:
+				draw_string_outline(font, at, tx[1], HORIZONTAL_ALIGNMENT_LEFT, -1, size, 6, Color(Palette.BG_DEEP, k))
+			else:
+				draw_string(font, at, tx[1], HORIZONTAL_ALIGNMENT_LEFT, -1, size, Color(tx[3], k))

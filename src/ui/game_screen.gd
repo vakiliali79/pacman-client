@@ -69,10 +69,17 @@ func _ready() -> void:
 	if bench_seconds > 0.0:
 		setup.autopilot = true
 	session = GameSession.new(setup)
-	_bg.color = Palette.BG
+	_bg.color = Palette.BG_DEEP
 	_bg.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(_bg)
+	var bg_tex := TextureRect.new()
+	bg_tex.texture = load(Art.BG_GAME_PATH)
+	bg_tex.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	bg_tex.stretch_mode = TextureRect.STRETCH_SCALE
+	bg_tex.set_anchors_preset(Control.PRESET_FULL_RECT)
+	bg_tex.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(bg_tex)
 	add_child(view)
 	view.bind(session)
 	view.sound.connect(_on_sound)
@@ -364,27 +371,50 @@ func _show_pause() -> void:
 	])
 
 
+## Phase 6 end screens: "victory" for 1st place (or a new Classic best),
+## "defeat" otherwise. Captures (tools/phase6/capture.gd) can force one.
+var _debug_mood := ""
+
+
+func debug_show_end(mood: String) -> void:
+	_debug_mood = mood
+	if setup.mode == MatchConfig.MODE_CLASSIC:
+		_new_best = mood == "victory"
+	_show_game_over()
+	_debug_mood = ""
+
+
+func _end_mood(won: bool) -> String:
+	if _debug_mood != "":
+		return _debug_mood
+	return "victory" if won else "defeat"
+
+
 func _show_game_over() -> void:
 	var p := session.human()
 	var lines: Array = []
 	var title := "GAME OVER"
+	var mood := ""
 	if setup.mode == MatchConfig.MODE_CLASSIC:
+		mood = _end_mood(_new_best)
+		title = "NEW BEST!" if mood == "victory" else "GAME OVER"
 		lines.append(["Score %s" % Hud._fmt(p.score), 44, Palette.TEXT])
-		lines.append(["NEW BEST!" if _new_best else "Best %s" % Hud._fmt(_best), 32, Palette.GOLD])
+		lines.append(["Your best so far" if mood == "victory" else "Best %s" % Hud._fmt(_best), 30, Palette.GOLD])
 		lines.append(["Reached level %d  -  %s" % [session.sim.state.level_index + 1, Difficulty.NAMES[setup.difficulty]], 26, Palette.TEXT_DIM])
 	elif setup.mode == MatchConfig.MODE_ARENA_TIMED and session.result != null:
 		_show_large_results(session.result)
 		return
 	else:
-		title = "MATCH OVER"
 		var order := session.sim.mode.placements(session.sim)
+		mood = _end_mood(order.find(0) == 0)
+		title = "VICTORY" if mood == "victory" else "DEFEAT"
 		lines.append(["You placed %s of %d" % [_ordinal(order.find(0) + 1), order.size()], 38, Palette.GOLD])
 		for i in mini(order.size(), 8):
 			var slot := order[i]
 			lines.append(["%d. %s  %s" % [i + 1, "You" if slot == 0 else "AI %d" % slot, Hud._fmt(session.sim.state.pacs[slot].score)], 26, Palette.PACS[slot % Palette.PACS.size()]])
 	if session.saved_replay_path != "":
 		lines.append(["Replay saved", 22, Palette.TEXT_DIM])
-	overlay.show_menu(title, lines, [["Play again", _restart], ["Main menu", _to_menu]])
+	overlay.show_menu(title, lines, [["Play again", _restart], ["Main menu", _to_menu]], null, [], mood)
 
 
 ## Large Arena results (design §6.3), from the final snapshot only: your
@@ -400,7 +430,9 @@ func _show_large_results(res: MatchResult) -> void:
 		["%s - Large - %d:%02d%s" % [Difficulty.NAMES[res.difficulty], res.ticks / Simulation.HZ / 60, res.ticks / Simulation.HZ % 60,
 				" - Replay saved" if res.replay_path != "" else ""], 22, Palette.TEXT_DIM],
 	]
-	overlay.show_menu("MATCH OVER", lines, [["Play again", _restart], ["Main menu", _to_menu]], ResultsTable.new(res), after)
+	var mood := _end_mood(you["rank"] == 1)
+	overlay.show_menu("VICTORY" if mood == "victory" else "DEFEAT", lines, [["Play again", _restart], ["Main menu", _to_menu]],
+			ResultsTable.new(res), after, mood)
 
 
 static func _ordinal(n: int) -> String:

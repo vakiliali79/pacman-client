@@ -17,6 +17,10 @@ var arena_rules: Label
 ## Online status line on the main screen (Phase 5.7); null elsewhere.
 var online_status: Label
 var _online_screen_open := false
+## Phase 6 animated background (MenuBackdrop).
+var backdrop: MenuBackdrop
+## Wordmark text. Codename: the public title is still to be decided (IP review).
+const TITLE := "PACMAN ARENA"
 var _online_loading := false
 
 
@@ -26,9 +30,11 @@ func _ready() -> void:
 	theme = UiTheme.get_theme()
 	OS.low_processor_usage_mode = true
 	var bg := ColorRect.new()
-	bg.color = Palette.BG
+	bg.color = Palette.BG_DEEP
 	bg.set_anchors_preset(Control.PRESET_FULL_RECT)
 	add_child(bg)
+	backdrop = MenuBackdrop.new()
+	add_child(backdrop)
 	var scroll := ScrollContainer.new()
 	scroll.set_anchors_preset(Control.PRESET_FULL_RECT)
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
@@ -121,10 +127,10 @@ func _clear() -> void:
 
 func _title() -> void:
 	var logo := MenuLogo.new()
-	logo.custom_minimum_size = Vector2(600, 200)
+	logo.title = TITLE
+	logo.custom_minimum_size = Vector2(600, 300)
 	_root.add_child(logo)
-	_root.add_child(UiTheme.label("PACMAN ARENA", 64, Palette.ACCENT))
-	_root.add_child(UiTheme.label("codename build  -  sim v%d" % SimVersion.SIM_VERSION, 22, Palette.TEXT_DIM))
+	_root.add_child(UiTheme.label("codename build  -  sim v%d" % SimVersion.SIM_VERSION, 20, Palette.TEXT_DIM))
 
 
 func _show_main() -> void:
@@ -251,34 +257,67 @@ func _run_headless(args: PackedStringArray) -> void:
 	get_tree().quit(0 if runner.result["pass"] else 1)
 
 
-## Animated title art: the player drone being chased by a mine. Runs one
-## pass across the screen, then stays still (menus redraw only on change).
+## Title art (Phase 6): the neon wordmark over a chase - the player drone
+## followed by the four enemies - that loops across the panel. Animation is
+## capped like the backdrop (30 fps, stops after 30 s without input).
 class MenuLogo extends Control:
+	var title := "PACMAN ARENA"
 	var _t := 0.0
+	var _acc := 0.0
+	var _idle := 0.0
+
+	func _ready() -> void:
+		texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+		mouse_filter = Control.MOUSE_FILTER_IGNORE
+
+	func _input(event: InputEvent) -> void:
+		if event is InputEventScreenTouch or event is InputEventMouseButton:
+			_idle = 0.0
 
 	func _process(delta: float) -> void:
-		if _t > 6.0:
+		_idle += delta
+		if _idle > MenuBackdrop.IDLE_STOP:
 			return
-		_t = minf(_t + delta, 6.01)
-		queue_redraw()
+		_t += delta
+		_acc += delta
+		if _acc >= 1.0 / MenuBackdrop.AMBIENT_FPS:
+			_acc = 0.0
+			queue_redraw()
 
 	func _draw() -> void:
 		var c := size / 2.0
-		var cell := 80.0
-		var x := minf(_t * 160.0 - 150.0, size.x * 0.5 + 150.0)
-		for i in 9:
-			var px := c.x - 280.0 + i * 70.0
-			if px > x + 20.0:
-				draw_circle(Vector2(px, c.y), 7.0, Palette.PELLET)
-		var body := Rect2(Vector2(x, c.y) - Vector2(0.36, 0.36) * cell, Vector2(0.72, 0.72) * cell)
-		draw_rect(body, Palette.PACS[0])
-		draw_rect(Rect2(Vector2(x + 0.02 * cell, c.y - 0.25 * cell), Vector2(0.26, 0.5) * cell), Color(Palette.BG, 0.85))
-		draw_circle(Vector2(x + 0.18 * cell, c.y), 0.085 * cell, Color.WHITE)
-		var gx := x - 130.0
-		var pts := PackedVector2Array()
-		for i in 16:
-			var a := i * TAU / 16.0 + _t * 2.0
-			pts.append(Vector2(gx, c.y) + Vector2(cos(a), sin(a)) * (0.42 if i % 2 == 0 else 0.31) * cell)
-		draw_colored_polygon(pts, Palette.ENEMIES[0])
-		draw_circle(Vector2(gx, c.y), 0.16 * cell, Color.WHITE)
-		draw_circle(Vector2(gx + 0.07 * cell, c.y), 0.08 * cell, Palette.BG)
+		# wordmark: two words stacked, layered neon outline
+		var font := Art.font("title")
+		var words := title.split(" ", false)
+		var fs := 92 if words.size() > 1 else 110
+		var pulse := 0.5 + 0.5 * sin(_t * 1.6)
+		var y0 := 96.0
+		for wi in words.size():
+			var wtxt: String = words[wi]
+			var fsz := fs if wi == 0 else int(fs * 0.78)
+			var w := font.get_string_size(wtxt, HORIZONTAL_ALIGNMENT_LEFT, -1, fsz).x
+			var at := Vector2(c.x - w / 2.0, y0 + wi * fs * 0.92)
+			var glow := Palette.MAGENTA if wi == 0 else Palette.ELECTRIC
+			for k in 3:
+				draw_string_outline(font, at, wtxt, HORIZONTAL_ALIGNMENT_LEFT, -1, fsz, 16 - k * 5, Color(glow, (0.10 + 0.06 * pulse) * (k + 1)))
+			draw_string_outline(font, at, wtxt, HORIZONTAL_ALIGNMENT_LEFT, -1, fsz, 4, glow.lightened(0.3))
+			draw_string(font, at, wtxt, HORIZONTAL_ALIGNMENT_LEFT, -1, fsz, Palette.TEXT)
+		# chase lane
+		var lane := size.y - 46.0
+		var cell := 64.0
+		var span := size.x + 520.0
+		var x := fmod(_t * 150.0, span) - 120.0
+		for i in 10:
+			var px := 20.0 + i * (size.x - 40.0) / 9.0
+			if px > x + 24.0 or px < x - 560.0:
+				Art.draw(self, "fx_glow", Vector2(px, lane), 34.0, Color(Palette.GOLD, 0.45))
+				Art.draw(self, "fx_spark", Vector2(px, lane), 14.0, Palette.PELLET)
+		var f := int(_t * 14.0) % 6
+		Art.draw(self, "player_body_%d" % f, Vector2(x, lane), cell * 1.8, Palette.PACS[0])
+		Art.draw(self, "player_detail_%d" % f, Vector2(x, lane), cell * 1.8)
+		for e in 4:
+			var ex := x - 120.0 - e * 92.0
+			var ec := Vector2(ex, lane + sin(_t * 5.0 + e) * 4.0)
+			Art.draw(self, "enemy_%d_%d" % [e, (int(_t * 10.0) + e * 2) % 6], ec, cell * 1.6)
+			Art.draw(self, "eye_white", ec, cell * 0.14 * 2.0 / 0.9)
+			Art.draw(self, "eye_pupil", ec + Vector2(cell * 0.06, 0), cell * 0.14 / 0.9)

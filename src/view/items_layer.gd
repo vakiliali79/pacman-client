@@ -1,7 +1,7 @@
 class_name ItemsLayer
 extends MultiMeshInstance2D
-## Pellets: one MultiMesh instance per pellet tile, drawn in a single draw
-## call. Eating a pellet hides its instance (alpha 0); the mesh is rebuilt
+## Pellets: one MultiMesh instance per pellet tile (the pellet sprite,
+## assets/sprites/pellet.png), drawn in a single draw call. Eating a pellet hides its instance (alpha 0); the mesh is rebuilt
 ## only when the level changes.
 
 var session: GameSession
@@ -30,7 +30,9 @@ func sync() -> void:
 			if lvl.items[i] == LevelData.ITEM_PELLET:
 				tiles.append(i)
 		var quad := QuadMesh.new()
-		quad.size = Vector2(cell, cell) * 0.2
+		quad.size = Vector2(cell, cell) * 0.62   # the sprite includes its glow
+		texture = load(Art.PELLET_PATH)
+		texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 		var mm := MultiMesh.new()
 		mm.transform_format = MultiMesh.TRANSFORM_2D
 		mm.use_colors = true
@@ -41,10 +43,10 @@ func sync() -> void:
 			var t := tiles[k]
 			_index[t] = k
 			var c := Vector2(t % lvl.width + 0.5, t / lvl.width + 0.5) * cell
-			mm.set_instance_transform_2d(k, Transform2D(PI / 4.0, c))
+			mm.set_instance_transform_2d(k, Transform2D(0.0, c))
 		multimesh = mm
 	for t in _index:
-		multimesh.set_instance_color(_index[t], Palette.PELLET if st.items[t] == LevelData.ITEM_PELLET else Color(0, 0, 0, 0))
+		multimesh.set_instance_color(_index[t], Color.WHITE if st.items[t] == LevelData.ITEM_PELLET else Color(0, 0, 0, 0))
 
 
 func hide_pellet(tile: int) -> void:
@@ -58,30 +60,31 @@ class PulseLayer extends Node2D:
 	var cell := 32.0
 	var t := 0.0
 
+	func _ready() -> void:
+		texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+
 	func _draw() -> void:
 		if session == null:
 			return
 		var st := session.sim.state
 		var lvl := session.sim.level
 		var k := 0.5 + 0.5 * sin(t * 6.0)
+		var orb := "power_orb_%d" % (int(t * 9.0) % 6)
 		for i in st.items.size():
 			if st.items[i] != LevelData.ITEM_POWER:
 				continue
 			var c := Vector2(i % lvl.width + 0.5, i / lvl.width + 0.5) * cell
-			draw_circle(c, cell * (0.34 + 0.06 * k), Color(Palette.ORB, 0.18))
-			draw_circle(c, cell * 0.22, Palette.ORB)
-			draw_arc(c, cell * (0.3 + 0.05 * k), t * 3.0, t * 3.0 + PI * 1.2, 10, Color(Palette.ACCENT, 0.9), maxf(1.5, cell * 0.05), true)
+			Art.draw(self, "fx_glow", c, cell * (1.6 + 0.3 * k), Color(Palette.PURPLE, 0.35))
+			Art.draw(self, orb, c, cell * (1.45 + 0.08 * k))
 		if st.bonus_ticks > 0 and lvl.bonus_tile >= 0:
 			var tier := mini(st.level_index, Palette.BONUS.size() - 1)
-			var col := Palette.BONUS[tier]
 			var c := Vector2(lvl.bonus_tile % lvl.width + 0.5, lvl.bonus_tile / lvl.width + 0.5) * cell
 			c.y += sin(t * 4.0) * cell * 0.06
 			var blink := st.bonus_ticks < 60 and int(t * 10.0) % 2 == 0
 			if not blink:
-				var pts := PackedVector2Array()
-				for j in 6:
-					var a := PI / 6.0 + j * PI / 3.0
-					pts.append(c + Vector2(cos(a), sin(a)) * cell * 0.36)
-				draw_colored_polygon(pts, col)
-				draw_colored_polygon(PackedVector2Array([c + Vector2(-0.12, -0.2) * cell, c + Vector2(0.06, -0.24) * cell, c + Vector2(-0.02, -0.04) * cell]), Color(1, 1, 1, 0.7))
-				draw_arc(c, cell * (0.46 + 0.05 * k), 0, TAU, 16, Color(col, 0.5), 2.0, true)
+				Art.draw(self, "fx_glow", c, cell * 2.0, Color(Palette.BONUS[tier], 0.35 + 0.15 * k))
+				Art.draw(self, "bonus_%d" % tier, c, cell * 1.35)
+				# a glint that sweeps across now and then
+				var g := fmod(t, 1.6)
+				if g < 0.4:
+					Art.draw(self, "fx_spark", c + Vector2(-0.25, -0.25) * cell, cell * 0.7 * sin(g / 0.4 * PI), Color(1, 1, 1, 0.9))

@@ -7,6 +7,7 @@ extends Control
 signal held(dir: int)
 
 var dir := Dir.NONE
+var _tex: Texture2D
 ## Off while a menu is open, so taps reach its buttons (this reads touches
 ## in _input, before the GUI).
 var enabled := true: set = set_enabled
@@ -73,14 +74,23 @@ func _notification(what: int) -> void:
 
 
 func _draw() -> void:
+	# Phase 6 style from assets/ui/dpad.png (one texture, one batch): glass
+	# disc with a neon rim, chevron arrows; the held direction lights up.
+	# Drawing only; input is unchanged.
 	var c := size / 2.0
 	var r := minf(size.x, size.y) / 2.0
-	draw_circle(c, r, Color(Palette.BG_PANEL, 0.55))
-	draw_arc(c, r - 2.0, 0, TAU, 40, Color(Palette.ACCENT, 0.35), 3.0, true)
+	if _tex == null:
+		_tex = load("res://assets/ui/dpad.png")
+		texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+	draw_texture_rect_region(_tex, Rect2(c - Vector2(r, r), Vector2(r, r) * 2.0), Rect2(0, 0, 256, 256))
 	for d in Dir.ORDER:
 		var v := Vector2(Dir.DX[d], Dir.DY[d])
-		var side := Vector2(-v.y, v.x)
-		var tip := c + v * r * 0.78
-		var base := c + v * r * 0.42
-		var col := Palette.ACCENT if d == dir else Color(Palette.TEXT, 0.55)
-		draw_colored_polygon(PackedVector2Array([tip, base + side * r * 0.22, base - side * r * 0.22]), col)
+		var at := c + v * r * 0.64
+		var on := d == dir
+		if on:
+			draw_texture_rect_region(_tex, Rect2(at - Vector2(r, r) * 0.5, Vector2(r, r)), Rect2(384, 0, 128, 128), Color(Palette.ACCENT, 0.6))
+		draw_set_transform(at, v.angle(), Vector2.ONE)
+		var a := r * 0.42
+		draw_texture_rect_region(_tex, Rect2(Vector2(-a, -a) * 0.5, Vector2(a, a)), Rect2(256, 0, 128, 128),
+				Palette.ACCENT if on else Color(Palette.TEXT, 0.65))
+	draw_set_transform(Vector2.ZERO)
