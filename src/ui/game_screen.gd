@@ -105,6 +105,10 @@ func _ready() -> void:
 	add_child(sfx)
 	sfx.enabled = GameSettings.sound and bench_seconds <= 0.0
 	session.phase_changed.connect(_on_phase)
+	# Phase 7: a finished game goes to the upload queue for verified progress
+	# (benchmarks and demos run on autopilot and never count).
+	if bench_seconds <= 0.0:
+		session.match_ended.connect(func(_r: MatchResult) -> void: Online.record_run(get_tree(), session))
 	session.ticked.connect(_on_ticked)
 	get_viewport().size_changed.connect(_layout)
 	_best = GameSettings.best_for(setup)

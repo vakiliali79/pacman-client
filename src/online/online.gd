@@ -33,11 +33,67 @@ static func profile(tree: SceneTree) -> ProfileService:
 	return s.get_meta("profile_service")
 
 
+## Phase 7 services, created on first use and kept on the service node.
+static func runs(tree: SceneTree) -> RunUploader:
+	var s := service(tree)
+	if not s.has_meta("run_uploader"):
+		var u := RunUploader.new(s)
+		s.set_meta("run_uploader", u)
+		# Upload and read verdicts while online; a short timer while results wait.
+		s.state_changed.connect(func(st: int) -> void:
+			if st == NakamaService.State.ONLINE:
+				s.run(u.sync))
+		var t := Timer.new()
+		t.name = "RunSync"
+		t.wait_time = 20.0
+		t.timeout.connect(func() -> void:
+			if u.pending_count() > 0:
+				s.run(u.sync))
+		s.add_child(t)
+		t.start()
+	return s.get_meta("run_uploader")
+
+
+static func progress(tree: SceneTree) -> ProgressService:
+	var s := service(tree)
+	if not s.has_meta("progress_service"):
+		var p := ProgressService.new(s)
+		s.set_meta("progress_service", p)
+		# fresh numbers whenever a verdict arrives
+		runs(tree).changed.connect(func() -> void: s.run(p.fetch))
+	return s.get_meta("progress_service")
+
+
+static func social(tree: SceneTree) -> SocialService:
+	var s := service(tree)
+	if not s.has_meta("social_service"):
+		s.set_meta("social_service", SocialService.new(s))
+	return s.get_meta("social_service")
+
+
+static func account(tree: SceneTree) -> AccountService:
+	var s := service(tree)
+	if not s.has_meta("account_service"):
+		s.set_meta("account_service", AccountService.new(s, runs(tree)))
+	return s.get_meta("account_service")
+
+
+## A game the player finished (GameSession.match_ended): queued for upload,
+## sent at once if online. Offline play never waits for this.
+static func record_run(tree: SceneTree, session: GameSession) -> void:
+	if not RunUploader.eligible(session):
+		return
+	var u := runs(tree)
+	if u.enqueue(session) != "" and u.enabled():
+		service(tree).run(u.sync)
+
+
 ## Starts the sign-in and the profile fetch in the background, unless they
 ## already ran or are running. Screens follow `state_changed` and
 ## ProfileService.changed; nothing waits on this.
 static func ensure_started(tree: SceneTree) -> void:
 	var s := service(tree)
+	runs(tree)   # syncs queued games once online
 	if s.state in [NakamaService.State.OFFLINE, NakamaService.State.UNAVAILABLE]:
 		s.start_then(profile(tree).fetch)
 
