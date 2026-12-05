@@ -131,11 +131,7 @@ Run on the final code:
 
 ## Not verified / open
 
-* **No phone run yet.** The FPS, frame pacing, GPU load and temperature of the new art on a real Android device are **not measured**. The numbers above are draw calls and texture memory on the host, which compare builds but are not phone performance.
-* **Phone check, to be done by the user:**
-  1. install the APK;
-  2. play Classic, Arena and Large Arena for a few minutes each;
-  3. check that the play field stays smooth (Settings → show FPS), that text is legible on the smallest screen, and that the menu animation stops after 30 s idle.
+* **Phone check: passed, as reported by the user** (2026-12-05). The user installed the Phase 6 APK on their Android phone, tested it and reported that everything works. No FPS, frame-pacing or temperature figures were recorded, so none are given here.
 * **Title.** The wordmark text is still the codename "PACMAN ARENA" (`MainMenu.TITLE`). The public title is decided in the IP review (RISK-8).
 * **Roadmap numbering.**
   * In `08-roadmap.md` this work belongs to Phase 9 ("Content & polish"); Phase 6 there is "Arena Server & online FFA".
