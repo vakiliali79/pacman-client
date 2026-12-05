@@ -41,3 +41,20 @@ Plan: `phase5-plan.md` (approved 2026-12-05). One section per milestone. Everyth
 **Notes:**
 * The build container reaches the Go module proxy through a TLS-intercepting proxy, so these runs used `ARENA_BUILD_CA`. A run without it failed at `go mod download`. On a normal machine, `dev_up.sh` needs no extra settings.
 * The full migration up → down → up test belongs to 5.2.
+
+## 5.2 Migrations — done
+
+**Backend files:**
+* `migrations/0002_player_profile` (up/down): the profile table exactly as in `04-database-schema.md` §3. No remote-config table, because D3 chose a static file.
+* `deploy/scripts/migration_test.sh`. It uses its own compose project and a throwaway volume, so the dev stack is untouched. It applies Nakama's migrations first, then the `arena` migrations.
+* The CI `migrations` job now builds the image and runs this script. The old job applied raw SQL without Nakama's tables and would have failed on the `public.users` foreign key. CI is still blocked by billing, so the job has not run on GitHub.
+
+**What the test checks:**
+* up to version 2;
+* down one step at a time to 0, checking the version after each step;
+* schema `arena` is gone at version 0;
+* Nakama's 20 tables are unchanged;
+* up again gives a schema dump identical to the first;
+* `player_profile` defaults, the foreign key to `public.users`, `CHECK xp >= 0` and `ON DELETE CASCADE`.
+
+**Result:** passed locally ("versions 0..2, up -> down -> up identical, Nakama tables untouched (20), profile constraints hold"). The dev stack was then migrated from 1 to 2 with `migrate`.
