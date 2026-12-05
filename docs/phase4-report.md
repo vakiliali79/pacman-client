@@ -1,6 +1,6 @@
 # Phase 4 report: Advanced Enemy and Player AI
 
-**Status: open.** The 4.7b tuning has been reviewed. Waiting for the user's 0.4.1 Performance Test report from their Android phone.
+**Status: complete (closed).** Final build 0.4.1. The 4.7b tuning was reviewed and its revised criteria accepted. Real-device functional test: **passed, on the user's confirmation**: they installed 0.4.1 on their Android phone, played it, and reported that it ran fine. FPS, frame pacing, simulation time per tick, memory and temperature on the phone were **not independently reviewed**. The 0.4.1 Performance Test was not required for closure, and no report from it was reviewed. The host and emulated numbers in this report are not device data. Nothing is merged or deployed.
 
 Accepted revised criteria (user decision, 4.7b review), measured against `tournament_4_7b.json`:
 - Small Arena: Easy lowest, Expert highest; Normal and Hard tied within 75 Elo. Easy is lowest (1427). Normal and Hard differ by 59 Elo, so they count as tied. Expert is highest by mean score (681 vs 631 / 610 / 547), but **ties Normal on Elo (1544 = 1544)**.

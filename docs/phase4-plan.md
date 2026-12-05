@@ -1,6 +1,6 @@
 # Phase 4 plan: Advanced Enemy and Player AI
 
-Status: **Approved with changes (P4 rejected), in implementation.** Decisions: P1, P2, P3, P5 and P6 approved; **P4 rejected: Classic keeps its existing ghost AI and gameplay in every version; the new tiers apply to the Arena modes (1, 2) only**; P7 deferred.
+Status: **Complete** (build 0.4.1; see `phase4-report.md`). Approved with changes (P4 rejected). Decisions: P1, P2, P3, P5 and P6 approved; **P4 rejected: Classic keeps its existing ghost AI and gameplay in every version; the new tiers apply to the Arena modes (1, 2) only**; P7 deferred.
 
 Implementation notes:
 - The ghost tier is in the ruleset (format 2) only for v4+ Arena configs; `MatchConfig` keeps it consistent with (mode, version), and the verifier rejects a tier in a v2/v3 or Classic ruleset, or its absence in a v4 Arena one.
