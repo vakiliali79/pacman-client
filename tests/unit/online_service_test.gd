@@ -197,6 +197,14 @@ func test_server_profile_parsing() -> void:
 	for bad in ["", "ftp://x", "http://", "http://a b", "http://x:99999", "http://x:1:2", "http://u@x", "http://x/path", "x:7350"]:
 		check(ServerProfile.custom(bad) == null, "refuses %s" % bad)
 	check(ServerProfile.dev().configured() and not ServerProfile.prod().configured(), "dev configured, prod not yet")
+	p = ServerProfile.custom(ServerProfile.DEV_HTTP_URL)
+	check(p != null and p.scheme == "http" and p.host == "193.5.44.49" and p.port == 80, "dev HTTP server: port 80")
+
+
+func test_dev_http_defaults_only_in_dev_http_build() -> void:
+	# The test runner is not the dev_http build: nothing points at the VPS.
+	check(not ServerProfile.dev_http_build(), "no dev_http feature here")
+	check_eq(Online.default_custom_url(), "", "no pre-filled VPS URL")
 
 
 func test_session_token_and_config() -> void:

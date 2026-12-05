@@ -271,7 +271,7 @@ It has not been installed on a phone. That happens in 5.8 against the dev VPS (D
 | Survives token refresh | Met: forced refresh, refresh after a simulated 3-hour clock jump, a rejected session recovered, app restart, refresh tokens that outlive sessions | 5.4, 5.6, 5.8 |
 | Go unit tests in CI | Job defined (`go`); passes locally. **Not run on GitHub**: Actions is blocked by billing | `.github/workflows/ci.yml` |
 | Migration up/down test in CI | Job defined (`migrations`, plus `integration`); passes locally. **Not run on GitHub** (billing) | Same |
-| Real Android connectivity (D5) | **Open**: needs the development VPS, which only the user can provide. The kit and checklist are ready | `deploy/devvps.md` |
+| Real Android connectivity (D5) | **Open**: the development server is the existing VPS 193.5.44.49 by IP over HTTP; inspection pending, nothing deployed | `deploy/devip.md` |
 
 **Not verified:**
 * Google linking with a real Google account (D4, switched off);
@@ -280,3 +280,25 @@ It has not been installed on a phone. That happens in 5.8 against the dev VPS (D
 * the GitHub CI jobs.
 
 **Phase 5 status: implementation complete; the phase stays open** until the phone checklist has been run against a development VPS.
+
+## Development server by IP over HTTP (prepared, not deployed)
+
+The user chose the existing VPS **193.5.44.49** as the development server, reached as `http://193.5.44.49` with no domain.
+
+* **Backend** (`89cfe06`):
+  * `deploy/scripts/vps_inspect.sh` is a read-only inspection: resources, ports, web servers, containers and firewall;
+  * `dev_up.sh devip` publishes only the Nakama API, on port 80 (or `ARENA_HTTP_PORT`). The console stays on 127.0.0.1; gRPC and PostgreSQL are not published. Memory and CPU are limited;
+  * the runbook is `deploy/devip.md`.
+* **Development build:** export preset "Android Dev HTTP", built by `tools/android/build_dev_http.sh` (Gradle template, generated in `android/` and not committed).
+  * Package `dev.codename.pacmanarena.proto.devhttp`, label "Pacman Arena DEV (HTTP)", version 0.5.0 (10).
+  * A network security config allows cleartext only to `193.5.44.49`; the base config refuses it.
+  * Feature tag `dev_http`: the default server is `http://193.5.44.49`, pre-filled as the Custom URL in Settings.
+  * Output: `build/android/pacman-arena-0.5.0-dev-http.apk`. It is about 160 MB because the Gradle debug build keeps unstripped engine libraries.
+* **Production build:** the "Android" preset is unchanged. It has no network security config and no cleartext flag, with target SDK 36, so Android refuses HTTP.
+  * Checked with `aapt2` on `build/android/pacman-arena-0.5.0-https.apk`, re-exported from this code; the `dev_http` tag is absent.
+* **Client fix:** a URL without a port now means the scheme's standard port (http 80, https 443). Before, http defaulted to 7350, so `http://193.5.44.49` would have missed the server.
+* **Checks** (sandbox, not the VPS):
+  * the devip stack answered only on port 80;
+  * `online_check` passed 13/13 against `http://<host>` with no port (`results/phase5/online_check_devip_port80.json`);
+  * client suite 213/0.
+

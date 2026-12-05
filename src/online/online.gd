@@ -8,7 +8,8 @@ extends RefCounted
 ## The chosen server is stored in user://online/settings.cfg:
 ##   server = "dev" | "prod" | "custom", custom_url = "http://host:port".
 ## Release builds default to prod (not configured in Phase 5, so online is
-## disabled there); debug builds default to dev.
+## disabled there); the development HTTP build defaults to the development
+## server (ServerProfile.DEV_HTTP_URL); other debug builds default to dev.
 
 const NODE_NAME := "OnlineService"
 const SETTINGS := "user://online/settings.cfg"
@@ -52,17 +53,27 @@ static func reset(tree: SceneTree) -> void:
 static func selected_server() -> ServerProfile:
 	var c := ConfigFile.new()
 	c.load(SETTINGS)
-	var choice := str(c.get_value("online", "server", ServerProfile.DEV if OS.is_debug_build() else ServerProfile.PROD))
+	var fallback := ServerProfile.PROD
+	if ServerProfile.dev_http_build():
+		fallback = ServerProfile.CUSTOM
+	elif OS.is_debug_build():
+		fallback = ServerProfile.DEV
+	var choice := str(c.get_value("online", "server", fallback))
 	match choice:
 		ServerProfile.DEV:
 			return ServerProfile.dev()
 		ServerProfile.CUSTOM:
 			if ServerProfile.custom_allowed():
-				var p := ServerProfile.custom(str(c.get_value("online", "custom_url", "")))
+				var p := ServerProfile.custom(str(c.get_value("online", "custom_url", default_custom_url())))
 				if p:
 					return p
 			return ServerProfile.dev() if OS.is_debug_build() else ServerProfile.prod()
 	return ServerProfile.prod()
+
+
+## Pre-filled custom URL: the development server in the dev HTTP build.
+static func default_custom_url() -> String:
+	return ServerProfile.DEV_HTTP_URL if ServerProfile.dev_http_build() else ""
 
 
 static func save_server(choice: String, custom_url: String = "") -> void:

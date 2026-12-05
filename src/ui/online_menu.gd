@@ -130,7 +130,7 @@ static func build_server_settings(root: Control, changed: Callable) -> void:
 	var names: Array = SERVER_NAMES.slice(0, 3 if ServerProfile.custom_allowed() else 2)
 	var url_edit := LineEdit.new()
 	url_edit.placeholder_text = "http://192.168.1.20:7350"
-	url_edit.text = str(c.get_value("online", "custom_url", ""))
+	url_edit.text = str(c.get_value("online", "custom_url", Online.default_custom_url()))
 	url_edit.custom_minimum_size = Vector2(0, 72)
 	url_edit.add_theme_font_size_override("font_size", 26)
 	url_edit.visible = current.id == ServerProfile.CUSTOM
@@ -156,7 +156,7 @@ static func build_server_settings(root: Control, changed: Callable) -> void:
 static func _server_note(p: ServerProfile) -> String:
 	if not p.configured():
 		return "No production server yet: online features are off."
-	if p.scheme == "http" and OS.get_name() == "Android":
+	if p.scheme == "http" and OS.get_name() == "Android" and not ServerProfile.dev_http_build():
 		# The APK does not allow cleartext traffic (Android 9+ default).
-		return "Using %s\nAndroid needs an https:// server (e.g. the dev VPS behind TLS)." % p.url()
+		return "Using %s\nThis build needs an https:// server; plain HTTP works only in the development HTTP build." % p.url()
 	return "Using %s" % p.url()

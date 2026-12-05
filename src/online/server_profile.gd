@@ -10,6 +10,12 @@ const DEV := "dev"
 const PROD := "prod"
 const CUSTOM := "custom"
 const DEV_KEY := "arena-dev-key"
+## The development server reached by IP over plain HTTP. Only the
+## development Android build ("Android Dev HTTP" preset, feature tag
+## "dev_http") may use cleartext, and only to this address (its network
+## security config); every other build is HTTPS-only on Android.
+const DEV_HTTP_URL := "http://193.5.44.49"
+const DEV_HTTP_FEATURE := "dev_http"
 
 var id := DEV
 var scheme := "http"
@@ -41,7 +47,9 @@ static func prod() -> ServerProfile:
 	return p
 
 
-## Parses "http(s)://host[:port]". Returns null for anything else.
+## Parses "http(s)://host[:port]". Returns null for anything else. Without a
+## port the scheme's standard one applies (80 / 443), as in a browser; the
+## local Nakama port 7350 must be written out.
 static func custom(url_text: String, key: String = DEV_KEY) -> ServerProfile:
 	var u := url_text.strip_edges()
 	var p := ServerProfile.new()
@@ -53,7 +61,7 @@ static func custom(url_text: String, key: String = DEV_KEY) -> ServerProfile:
 		u = u.trim_prefix("https://")
 	elif u.begins_with("http://"):
 		p.scheme = "http"
-		p.port = 7350
+		p.port = 80
 		u = u.trim_prefix("http://")
 	else:
 		return null
@@ -80,6 +88,11 @@ static func _host_ok(h: String) -> bool:
 		if not (c.is_valid_identifier() or c.is_valid_int() or c == "." or c == "-"):
 			return false
 	return true
+
+
+## True in the development HTTP build.
+static func dev_http_build() -> bool:
+	return OS.has_feature(DEV_HTTP_FEATURE)
 
 
 ## Custom servers are allowed only in debug builds.
