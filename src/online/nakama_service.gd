@@ -153,6 +153,22 @@ func sign_out() -> void:
 	_set_state(State.OFFLINE)
 
 
+## Signs in again from scratch with the same device id (after the server
+## moved this device to another account, Phase 7).
+func restart_session() -> int:
+	sign_out()
+	return await start()
+
+
+## Forgets this device's id and session (after the account was deleted):
+## the next sign-in creates a new, empty account.
+func forget_device() -> void:
+	sign_out()
+	var path := store_dir + "/device.cfg"
+	if FileAccess.file_exists(path):
+		DirAccess.remove_absolute(path)
+
+
 # --- internals ---
 
 func _raw_rpc(id: String, payload: String) -> Dictionary:

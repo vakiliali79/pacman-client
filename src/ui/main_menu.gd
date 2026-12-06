@@ -22,6 +22,8 @@ var backdrop: MenuBackdrop
 ## Wordmark text. Codename: the public title is still to be decided (IP review).
 const TITLE := "PACMAN ARENA"
 var _online_loading := false
+var _meta_screen := ""          ## Phase 7 screen shown: "progress", "friends", "account" or ""
+var _friends_loaded := false
 
 
 func _ready() -> void:
@@ -116,11 +118,65 @@ func _show_online() -> void:
 		_root.add_child(UiTheme.button("Back", _back, 80))
 		s.run(p.fetch) # no start(): that would change the state and rebuild this screen
 		return
-	OnlineMenu.build_profile(_root, s, p, _back)
+	OnlineMenu.build_profile(_root, s, p, _back, {"progress": _show_progress, "friends": _show_friends.bind({}),
+			"account": _show_account.bind(false)})
+
+
+# --- Phase 7 screens: progress, friends, account ---------------------------------
+
+func _back_to_profile() -> void:
+	_show_online()
+
+
+func _show_progress() -> void:
+	_clear()
+	var prog := Online.progress(get_tree())
+	var runs := Online.runs(get_tree())
+	_meta_screen = "progress"
+	MetaMenu.build_progress(_root, prog, runs, _back_to_profile)
+	var s := Online.service(get_tree())
+	s.run(func() -> void:
+		await runs.sync()
+		await prog.fetch()
+		if _meta_screen == "progress" and is_inside_tree():
+			_clear()
+			_meta_screen = "progress"
+			MetaMenu.build_progress(_root, prog, runs, _back_to_profile))
+
+
+func _show_friends(viewing: Dictionary = {}) -> void:
+	_clear()
+	var social := Online.social(get_tree())
+	var code := str(Online.profile(get_tree()).profile.get("username", ""))
+	_meta_screen = "friends"
+	var rebuild := func(v: Dictionary) -> void:
+		if _meta_screen == "friends" and is_inside_tree():
+			_show_friends(v)
+	MetaMenu.build_friends(_root, social, code, _back_to_profile, rebuild, viewing)
+	if viewing.is_empty() and not _friends_loaded:
+		_friends_loaded = true
+		Online.service(get_tree()).run(func() -> void:
+			await social.fetch()
+			rebuild.call({})
+			_friends_loaded = false)
+
+
+func _show_account(confirm_delete: bool = false) -> void:
+	_clear()
+	var acc := Online.account(get_tree())
+	_meta_screen = "account"
+	MetaMenu.build_account(_root, acc, _back_to_profile, func(c: bool) -> void:
+		if not is_inside_tree():
+			return
+		if not c and not confirm_delete:
+			_show_online()   # after a deletion: back to the (new) profile
+		else:
+			_show_account(c), confirm_delete)
 
 
 func _clear() -> void:
 	_online_screen_open = false
+	_meta_screen = ""
 	for c in _root.get_children():
 		c.queue_free()
 
