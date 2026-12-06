@@ -20,6 +20,13 @@ var _best_value := 0
 var _lives_n := 0
 ## Large Arena: the timer turns gold and pulses in the last seconds.
 const FINAL_SECONDS := 10
+## Phase 6: bar panel and timer pill drawn behind the labels; the score
+## pulses when it rises (display only).
+var _vertical := false
+var _score_value := -1
+var _score_pulse := 0.0
+var _bar_box := UiTheme._box(Color(Palette.BG_DEEP, 0.78), Color(Palette.ELECTRIC, 0.55), 22, Color(Palette.ELECTRIC, 0.18))
+var _pill_box := UiTheme._box(Color(Palette.BG_PANEL, 0.9), Color(Palette.ACCENT, 0.7), 30)
 
 
 func _init() -> void:
@@ -43,6 +50,36 @@ func _init() -> void:
 	_items.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_items.visible = false
 	add_child(_items)
+	texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+	_lives.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+	for l: Label in [_score, _mid, _best]:
+		l.add_theme_font_override("font", Art.font("ui_bold"))
+		l.add_theme_constant_override("outline_size", 8)
+	_score.add_theme_color_override("font_outline_color", Color(Palette.ELECTRIC, 0.35))
+	_mid.add_theme_color_override("font_outline_color", Color(Palette.ACCENT, 0.25))
+	_best.add_theme_color_override("font_outline_color", Color(Palette.GOLD, 0.25))
+	for l: Label in [_left_cap, _mid_cap, _best_cap]:
+		l.add_theme_font_override("font", Art.font("ui_bold"))
+
+
+func _draw() -> void:
+	var r := Rect2(Vector2(6, 4), size - Vector2(12, 8))
+	if not _vertical:
+		r.size.y = minf(r.size.y, 128.0)
+	draw_style_box(_bar_box, r)
+	if _mid.visible and _mid.text != "":
+		var pill := Rect2(_mid.position + Vector2(_mid.size.x * 0.2, -2), Vector2(_mid.size.x * 0.6, _mid.size.y + 4))
+		if _vertical:
+			pill = Rect2(_mid.position + Vector2(-8, -2), Vector2(_mid.size.x * 0.7, _mid.size.y + 4))
+		draw_style_box(_pill_box, pill)
+
+
+func _process(delta: float) -> void:
+	if _score_pulse > 0.0:
+		_score_pulse = maxf(0.0, _score_pulse - delta * 4.0)
+		var k := 1.0 + 0.12 * _score_pulse
+		_score.pivot_offset = Vector2(0, _score.size.y / 2.0)
+		_score.scale = Vector2(k, k)
 
 
 ## Places the HUD in a bar of `bar` size (portrait: top; landscape: side).
@@ -51,6 +88,8 @@ func arrange(bar: Rect2, vertical: bool) -> void:
 	size = bar.size
 	var w := bar.size.x
 	var pb := 84.0
+	_vertical = vertical
+	queue_redraw()
 	if not vertical:
 		_left_cap.position = Vector2(16, 6); _left_cap.size = Vector2(w * 0.4, 24)
 		_score.position = Vector2(16, 26); _score.size = Vector2(w * 0.4, 56)
@@ -78,6 +117,9 @@ func arrange(bar: Rect2, vertical: bool) -> void:
 
 func refresh(s: GameSession, best: int) -> void:
 	var p := s.human()
+	if p.score > _score_value and _score_value >= 0:
+		_score_pulse = 1.0
+	_score_value = p.score
 	_set_text(_score, "score", _fmt(p.score))
 	if s.setup.mode == MatchConfig.MODE_CLASSIC:
 		_set_text(_mid_cap, "midcap", "LEVEL")
@@ -128,8 +170,11 @@ func _refresh_large(s: GameSession) -> void:
 
 func _set_text(l: Label, key: String, text: String) -> void:
 	if _cache.get(key, "") != text:
+		var was_empty: bool = _cache.get(key, "") == ""
 		_cache[key] = text
 		l.text = text
+		if was_empty and l == _mid:
+			queue_redraw()
 
 
 static func _fmt(n: int) -> String:
@@ -144,7 +189,5 @@ static func _fmt(n: int) -> String:
 func _draw_lives() -> void:
 	var h := _lives.size.y
 	for i in mini(_lives_n, 8):
-		var c := Vector2(h * 0.5 + i * h * 1.2, h * 0.5)
-		var r := h * 0.36
-		_lives.draw_rect(Rect2(c - Vector2(r, r), Vector2(r, r) * 2.0), Palette.PACS[0])
-		_lives.draw_rect(Rect2(c + Vector2(0.05, -0.5) * r, Vector2(0.7, 1.0) * r), Color(Palette.BG, 0.85))
+		var c := Vector2(h * 0.6 + i * h * 1.15, h * 0.5)
+		Art.draw(_lives, "icon_life", c, h * 1.45)

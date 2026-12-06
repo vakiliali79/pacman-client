@@ -1,0 +1,32 @@
+{
+  "menu": {
+    "draw_calls_avg": 19.0,
+    "frames_measured": 60,
+    "objects_avg": 233.3,
+    "texture_mem_mb": 15.91,
+    "video_mem_mb": 22.13
+  },
+  "play_arena": {
+    "draw_calls_avg": 25.4,
+    "frames_measured": 247,
+    "objects_avg": 98.3,
+    "texture_mem_mb": 19.36,
+    "video_mem_mb": 27.55
+  },
+  "play_classic": {
+    "draw_calls_avg": 17.0,
+    "frames_measured": 300,
+    "objects_avg": 68.2,
+    "texture_mem_mb": 19.03,
+    "video_mem_mb": 27.21
+  },
+  "play_large": {
+    "draw_calls_avg": 57.1,
+    "frames_measured": 300,
+    "objects_avg": 163.8,
+    "texture_mem_mb": 24.83,
+    "video_mem_mb": 38.78
+  },
+  "viewport": "(720.0, 1280.0)",
+  "window": "(720, 1280)"
+}

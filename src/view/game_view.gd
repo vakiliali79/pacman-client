@@ -17,9 +17,18 @@ signal sound(name: String)
 var session: GameSession
 var cell := 32.0
 var maze := MazeLayer.new()
-## The static maze is rendered once into a texture (one draw call per frame).
+## The static maze is rendered once into a texture (one draw call per frame):
+## floor tiles, then two soft glow passes (outlines rendered at 1/4 and 1/8
+## resolution and scaled up with bilinear filtering), then the sharp lines.
 var _maze_vp := SubViewport.new()
 var _maze_tex := TextureRect.new()
+var _maze_floor := MazeLayer.new()
+var _glow_vps: Array[SubViewport] = []
+var _glow_layers: Array[MazeLayer] = []
+var _glow_texs: Array[TextureRect] = []
+const GLOW_PASSES := [[4, 0.32, 0.75], [8, 0.62, 0.55]]   ## [downscale, width (cells), alpha]
+var _maze_bake_frames := 0
+var _power_k := 0.0
 var items := ItemsLayer.new()
 var pulse := ItemsLayer.PulseLayer.new()
 var actors := ActorsLayer.new()
@@ -48,6 +57,29 @@ func _init() -> void:
 	_maze_vp.transparent_bg = true
 	_maze_vp.disable_3d = true
 	_maze_vp.render_target_update_mode = SubViewport.UPDATE_ONCE
+	_maze_floor.mode = MazeLayer.Mode.FLOOR
+	_maze_vp.add_child(_maze_floor)
+	for gp in GLOW_PASSES:
+		var vp := SubViewport.new()
+		vp.transparent_bg = true
+		vp.disable_3d = true
+		vp.render_target_update_mode = SubViewport.UPDATE_ONCE
+		var layer := MazeLayer.new()
+		layer.mode = MazeLayer.Mode.GLOW
+		layer.glow_width = gp[1]
+		layer.scale = Vector2.ONE / float(gp[0])
+		vp.add_child(layer)
+		add_child(vp)
+		var tr := TextureRect.new()
+		tr.texture = vp.get_texture()
+		tr.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
+		tr.stretch_mode = TextureRect.STRETCH_SCALE
+		tr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		tr.modulate.a = gp[2]
+		_maze_vp.add_child(tr)
+		_glow_vps.append(vp)
+		_glow_layers.append(layer)
+		_glow_texs.append(tr)
 	_maze_vp.add_child(maze)
 	add_child(_maze_vp)
 	_maze_tex.texture = _maze_vp.get_texture()
@@ -173,8 +205,19 @@ func _refresh_layers() -> void:
 		var lvl := session.sim.level
 		_maze_vp.size = Vector2i(Vector2(lvl.width, lvl.height) * cell)
 		_maze_tex.size = Vector2(_maze_vp.size)
-		maze.setup(lvl, cell, Palette.wall(st.level_index))
+		var wall := Palette.wall(st.level_index)
+		maze.setup(lvl, cell, wall)
+		_maze_floor.setup(lvl, cell, wall)
+		for i in _glow_vps.size():
+			var down: int = GLOW_PASSES[i][0]
+			_glow_vps[i].size = Vector2i((Vector2(_maze_vp.size) / down).ceil()) + Vector2i.ONE
+			_glow_layers[i].setup(lvl, cell, wall)
+			_glow_texs[i].size = Vector2(_glow_vps[i].size * down)
+			_glow_vps[i].render_target_update_mode = SubViewport.UPDATE_ONCE
 		_maze_vp.render_target_update_mode = SubViewport.UPDATE_ONCE
+		# the glow viewports may render after the maze viewport in this frame:
+		# render the maze once more on the next frames
+		_maze_bake_frames = 2
 	items.setup(session, cell)
 	pulse.cell = cell
 	actors.setup(session, cell)
@@ -251,6 +294,9 @@ func _on_ticked(events: Array[SimEvent]) -> void:
 func _process(delta: float) -> void:
 	if session == null:
 		return
+	if _maze_bake_frames > 0:
+		_maze_bake_frames -= 1
+		_maze_vp.render_target_update_mode = SubViewport.UPDATE_ONCE
 	if camera != null:
 		_update_camera(delta)
 	var running := session.phase != GameSession.Phase.PAUSED
@@ -259,12 +305,19 @@ func _process(delta: float) -> void:
 		pulse.t += delta
 		for i in actors.bite.size():
 			actors.bite[i] = maxf(0.0, actors.bite[i] - delta)
+		actors.step_deaths(delta)
 		var was := fx.active()
 		fx.step(delta)
 		if was or fx.active():
 			fx.queue_redraw()
 		actors.queue_redraw()
 		pulse.queue_redraw()
+	# power mode: the maze warms up while the human is charged (display only)
+	var h := session.human()
+	var target := 1.0 if h != null and h.alive and h.power_ticks > 0 else 0.0
+	_power_k = move_toward(_power_k, target, delta * 3.0)
+	if _flash <= 0.0 and (_power_k > 0.0 or target > 0.0):
+		_maze_tex.modulate = Color.WHITE.lerp(Color(1.25, 1.05, 1.3), _power_k)
 	if _flash > 0.0:
 		_flash = maxf(0.0, _flash - delta)
 		_maze_tex.modulate = Color(1, 1, 1).lerp(Color(2.2, 2.2, 2.2), _flash / 0.6) if int(_flash * 10) % 2 == 0 else Color.WHITE
